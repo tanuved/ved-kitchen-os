@@ -1,0 +1,3492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ECEFF1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Kitchen OS" />
+  <meta name="description" content="Kitchen OS — Mobile pantry inventory, recipe matcher, and grocery list." />
+  <title>Kitchen OS — Pantry & Recipe Manager</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            // Inspired by Fabrics & Papers Grey Colour Schemes:
+            // Pavilion Gray, Vardo Teal, Green Smoke, Yacht Blue & Light Rose Blush
+            cream: '#ECEFF1',
+            sand: '#DFE5E9',
+            terracotta: '#1F7A8C',
+            'terracotta-dark': '#165D6B',
+            herb: '#4D6E5A',
+            coastal: '#4A7A9C',
+            blush: '#D47D8E',
+            'blush-dark': '#B3596B',
+            ink: '#242B33',
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #D2D8DE;
+      color: #242B33;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .app-shell {
+      background-color: #ECEFF1;
+      min-height: 100dvh;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-terracotta/20">
+
+  <!-- Mobile-First App Container -->
+  <div class="app-shell max-w-md mx-auto relative shadow-2xl shadow-slate-900/15 flex flex-col">
+
+    <!-- Top Sticky Header -->
+    <header class="sticky top-0 z-30 bg-cream/95 backdrop-blur-md border-b border-slate-300/70 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-terracotta text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="chef-hat" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="header-title" class="text-base font-bold leading-tight tracking-tight text-ink truncate">Kitchen OS</h1>
+          <p id="header-subtitle" class="text-[11px] font-medium text-slate-500 truncate">What can I make today?</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="auth-header-btn" onclick="openAuthModal()" aria-label="Account" class="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold shadow-xs active:scale-95 transition">
+          <i data-lucide="user" class="w-4 h-4"></i>
+        </button>
+        <button id="db-status-btn" onclick="openSettingsModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition active:scale-95 bg-[#E6EFF6] border-[#C2D7E8] text-[#35607F]">
+          <span id="db-status-dot" class="w-2 h-2 rounded-full bg-coastal"></span>
+          <span id="db-status-text">Connecting...</span>
+          <i data-lucide="settings" class="w-3.5 h-3.5 opacity-70"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main id="main-content" class="flex-1 px-4 pt-4 pb-28 space-y-5">
+      <!-- Dynamic tab view renders here -->
+    </main>
+
+    <!-- Floating Quick Add Button -->
+    <div class="fixed bottom-20 left-0 right-0 max-w-md mx-auto pointer-events-none px-4 flex justify-end z-30">
+      <button onclick="openQuickActionModal()" aria-label="Quick Add" class="pointer-events-auto w-14 h-14 rounded-2xl bg-terracotta hover:bg-terracotta-dark text-white shadow-lg shadow-terracotta/30 flex items-center justify-center transition transform active:scale-90">
+        <i data-lucide="plus" class="w-7 h-7 stroke-[2.5]"></i>
+      </button>
+    </div>
+
+    <!-- Bottom 4-Tab Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-2 pt-2 pb-3 grid grid-cols-4 gap-1">
+      <button onclick="switchTab('cook')" id="nav-cook" class="nav-btn flex flex-col items-center justify-center py-1 rounded-xl transition">
+        <i data-lucide="flame" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">Cook</span>
+      </button>
+      <button onclick="switchTab('pantry')" id="nav-pantry" class="nav-btn flex flex-col items-center justify-center py-1 rounded-xl transition">
+        <i data-lucide="refrigerator" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">Pantry</span>
+      </button>
+      <button onclick="switchTab('recipes')" id="nav-recipes" class="nav-btn flex flex-col items-center justify-center py-1 rounded-xl transition">
+        <i data-lucide="book-open" class="w-5 h-5 mb-0.5"></i>
+        <span class="text-[11px] font-semibold">Recipes</span>
+      </button>
+      <button onclick="switchTab('shop')" id="nav-shop" class="nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl transition">
+        <div class="relative">
+          <i data-lucide="shopping-basket" class="w-5 h-5 mb-0.5"></i>
+          <span id="shop-badge" class="hidden absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-blush-dark text-white text-[10px] font-bold flex items-center justify-center">0</span>
+        </div>
+        <span class="text-[11px] font-semibold">Shop</span>
+      </button>
+    </nav>
+
+    <!-- Modal Layer -->
+    <div id="modal-root" class="fixed inset-0 z-50 hidden"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed top-16 left-0 right-0 max-w-md mx-auto px-4 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+  </div>
+
+  <!-- Hidden File Input for Camera / Receipt Photo -->
+  <input id="receipt-file-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleReceiptImageSelected(event)" />
+  <!-- Hidden File Input for Uploading Dish Photo to an Existing Recipe -->
+  <input id="recipe-photo-update-input" type="file" accept="image/*" class="hidden" onchange="handleRecipePhotoUpdateSelected(event)" />
+
+  <script>
+    // =========================================================
+    // 1. UTILITIES & CONSTANTS
+    // =========================================================
+    // Public hosted Supabase project config for "tanuved's Project" (no secrets stored here)
+    const DEFAULT_SUPABASE_URL = 'https://sydjgrvxnozojctfmhtd.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'sb_publishable_iUdnbOC1Y5hnIb2C5UHOsg_jtNAXvq4';
+    const DEFAULT_PROJECT_REF = 'sydjgrvxnozojctfmhtd';
+    const STORAGE_BUCKET = 'kitchen-photos';
+
+    const CATEGORIES = ['produce', 'meat', 'dairy', 'pantry', 'spice', 'frozen', 'other'];
+    const LOCATIONS = ['fridge', 'freezer', 'pantry', 'counter'];
+    const STAPLE_NAMES = new Set(['salt', 'kosher salt', 'black pepper', 'pepper', 'olive oil', 'vegetable oil', 'water', 'oil', 'butter']);
+
+    function uid() {
+      if (crypto && crypto.randomUUID) return crypto.randomUUID();
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+      });
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function todayISO(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().split('T')[0];
+    }
+
+    function addDaysISO(dateStr, days) {
+      if (!dateStr || !days) return null;
+      const d = new Date(dateStr + 'T12:00:00');
+      d.setDate(d.getDate() + Number(days));
+      return d.toISOString().split('T')[0];
+    }
+
+    function daysUntil(dateStr) {
+      if (!dateStr) return null;
+      const today = new Date(todayISO() + 'T00:00:00');
+      const target = new Date(dateStr + 'T00:00:00');
+      return Math.round((target - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function normalizeCanonical(name) {
+      let s = String(name || '').toLowerCase().trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/\s+/g, ' ');
+      // Simple singularization for common plurals so "tomatoes" matches "tomato"
+      if (s.endsWith('ies') && s.length > 4) s = s.slice(0, -3) + 'y';
+      else if (s.endsWith('oes') && s.length > 4) s = s.slice(0, -2);
+      else if (s.endsWith('s') && !s.endsWith('ss') && !s.endsWith('us') && s.length > 3) s = s.slice(0, -1);
+      return s || 'ingredient';
+    }
+
+    function defaultShelfLife(category, name = '') {
+      const n = name.toLowerCase();
+      if (n.includes('spinach') || n.includes('cilantro') || n.includes('basil') || n.includes('lettuce') || n.includes('berry')) return 4;
+      if (n.includes('onion') || n.includes('garlic') || n.includes('potato')) return 21;
+      if (n.includes('egg')) return 21;
+      switch (category) {
+        case 'meat': return 3;
+        case 'produce': return 6;
+        case 'dairy': return 10;
+        case 'frozen': return 90;
+        case 'pantry': return 180;
+        case 'spice': return 365;
+        default: return 14;
+      }
+    }
+
+    function defaultLocation(category, name = '') {
+      const n = name.toLowerCase();
+      if (n.includes('onion') || n.includes('garlic') || n.includes('potato') || n.includes('banana') || n.includes('avocado') || n.includes('tomato')) return 'counter';
+      switch (category) {
+        case 'meat':
+        case 'dairy':
+        case 'produce': return 'fridge';
+        case 'frozen': return 'freezer';
+        default: return 'pantry';
+      }
+    }
+
+    function capitalize(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function sourceBadgeInfo(sourceType) {
+      const map = {
+        tiktok: { label: 'TikTok', cls: 'bg-ink text-white' },
+        instagram: { label: 'Instagram', cls: 'bg-gradient-to-r from-[#D47D8E] to-[#4A7A9C] text-white' },
+        web: { label: 'Web', cls: 'bg-[#E6EFF6] text-[#35607F] border border-[#C2D7E8]' },
+        email: { label: 'Email', cls: 'bg-[#F9EBEE] text-[#9E4A5B] border border-[#EBCAD1]' },
+        manual: { label: 'My Recipe', cls: 'bg-[#E6F0EA] text-[#3B5947] border border-[#C5DACD]' },
+      };
+      return map[sourceType] || map.manual;
+    }
+
+    // Clipboard copy helper that works reliably inside sandboxed iframes
+    function copyTextToClipboard(text, successMsg = 'Copied to clipboard!') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(successMsg, 'success');
+        } else {
+          showToast('Could not copy automatically — please select and copy.', 'info');
+        }
+      } catch (e) {
+        showToast('Could not copy automatically — please select and copy.', 'info');
+      }
+    }
+
+    // =========================================================
+    // 2. DEMO STARTER DATA
+    // =========================================================
+    function buildStarterData() {
+      const hhId = 'demo-household';
+      const canonicalList = [
+        { id: 'c-chicken', name: 'chicken thigh', category: 'meat', is_staple: false, default_shelf_life_days: 3 },
+        { id: 'c-scallion', name: 'scallion', category: 'produce', is_staple: false, default_shelf_life_days: 5 },
+        { id: 'c-garlic', name: 'garlic', category: 'produce', is_staple: false, default_shelf_life_days: 21 },
+        { id: 'c-rice', name: 'jasmine rice', category: 'pantry', is_staple: false, default_shelf_life_days: 365 },
+        { id: 'c-soy', name: 'soy sauce', category: 'pantry', is_staple: false, default_shelf_life_days: 365 },
+        { id: 'c-honey', name: 'honey', category: 'pantry', is_staple: false, default_shelf_life_days: 365 },
+        { id: 'c-spinach', name: 'baby spinach', category: 'produce', is_staple: false, default_shelf_life_days: 4 },
+        { id: 'c-egg', name: 'egg', category: 'dairy', is_staple: false, default_shelf_life_days: 21 },
+        { id: 'c-pasta', name: 'rigatoni', category: 'pantry', is_staple: false, default_shelf_life_days: 365 },
+        { id: 'c-tomato', name: 'cherry tomato', category: 'produce', is_staple: false, default_shelf_life_days: 5 },
+        { id: 'c-cream', name: 'heavy cream', category: 'dairy', is_staple: false, default_shelf_life_days: 10 },
+        { id: 'c-parm', name: 'parmesan', category: 'dairy', is_staple: false, default_shelf_life_days: 30 },
+        { id: 'c-lime', name: 'lime', category: 'produce', is_staple: false, default_shelf_life_days: 10 },
+        { id: 'c-avocado', name: 'avocado', category: 'produce', is_staple: false, default_shelf_life_days: 4 },
+        { id: 'c-tortilla', name: 'corn tortilla', category: 'pantry', is_staple: false, default_shelf_life_days: 14 },
+        { id: 'c-blackbean', name: 'black bean', category: 'pantry', is_staple: false, default_shelf_life_days: 365 },
+        { id: 'c-oliveoil', name: 'olive oil', category: 'pantry', is_staple: true, default_shelf_life_days: 365 },
+        { id: 'c-salt', name: 'salt', category: 'spice', is_staple: true, default_shelf_life_days: 730 },
+      ].map(c => ({ ...c, household_id: hhId }));
+
+      const pantryItems = [
+        { id: 'p-1', canonical_ingredient_id: 'c-chicken', raw_label: "Trader Joe's Boneless Chicken Thighs", status: 'in_stock', location: 'fridge', purchased_at: todayISO(-2), expires_at: todayISO(1) },
+        { id: 'p-2', canonical_ingredient_id: 'c-spinach', raw_label: 'Organic Baby Spinach', status: 'in_stock', location: 'fridge', purchased_at: todayISO(-3), expires_at: todayISO(1) },
+        { id: 'p-3', canonical_ingredient_id: 'c-scallion', raw_label: 'Green Onions / Scallions', status: 'low', location: 'fridge', purchased_at: todayISO(-3), expires_at: todayISO(2) },
+        { id: 'p-4', canonical_ingredient_id: 'c-garlic', raw_label: 'Garlic Bulbs', status: 'in_stock', location: 'counter', purchased_at: todayISO(-4), expires_at: todayISO(17) },
+        { id: 'p-5', canonical_ingredient_id: 'c-rice', raw_label: 'Jasmine Rice (5 lb bag)', status: 'in_stock', location: 'pantry', purchased_at: todayISO(-15), expires_at: todayISO(300) },
+        { id: 'p-6', canonical_ingredient_id: 'c-soy', raw_label: 'Kikkoman Soy Sauce', status: 'in_stock', location: 'pantry', purchased_at: todayISO(-20), expires_at: todayISO(300) },
+        { id: 'p-7', canonical_ingredient_id: 'c-honey', raw_label: 'Wildflower Honey', status: 'in_stock', location: 'pantry', purchased_at: todayISO(-30), expires_at: todayISO(300) },
+        { id: 'p-8', canonical_ingredient_id: 'c-egg', raw_label: 'Pasture-Raised Eggs (12ct)', status: 'in_stock', location: 'fridge', purchased_at: todayISO(-5), expires_at: todayISO(16) },
+        { id: 'p-9', canonical_ingredient_id: 'c-pasta', raw_label: 'De Cecco Rigatoni', status: 'in_stock', location: 'pantry', purchased_at: todayISO(-10), expires_at: todayISO(320) },
+        { id: 'p-10', canonical_ingredient_id: 'c-tomato', raw_label: 'Sweet Cherry Tomatoes', status: 'in_stock', location: 'counter', purchased_at: todayISO(-2), expires_at: todayISO(3) },
+        { id: 'p-11', canonical_ingredient_id: 'c-parm', raw_label: 'Parmigiano Reggiano Wedge', status: 'low', location: 'fridge', purchased_at: todayISO(-10), expires_at: todayISO(20) },
+        { id: 'p-12', canonical_ingredient_id: 'c-blackbean', raw_label: 'Canned Black Beans', status: 'in_stock', location: 'pantry', purchased_at: todayISO(-25), expires_at: todayISO(300) },
+        { id: 'p-13', canonical_ingredient_id: 'c-avocado', raw_label: 'Hass Avocados', status: 'in_stock', location: 'counter', purchased_at: todayISO(-2), expires_at: todayISO(2) },
+      ].map(p => ({ ...p, household_id: hhId, updated_at: new Date().toISOString() }));
+
+      const recipes = [
+        {
+          id: 'r-1',
+          household_id: hhId,
+          title: 'Sticky Honey Garlic Chicken Bowls',
+          source_type: 'tiktok',
+          source_url: 'https://www.tiktok.com/',
+          image_url: '',
+          prep_minutes: 10,
+          cook_minutes: 18,
+          servings: 2,
+          notes: 'Crispy skin-down sear makes all the difference. Great weeknight dinner.',
+          instructions: [
+            'Start cooking 1 cup of jasmine rice according to package directions.',
+            'Cut chicken thighs into bite-sized pieces and season lightly with salt.',
+            'Sear chicken in a hot skillet with a drizzle of oil for 6–7 minutes until golden brown.',
+            'Mince 4 cloves of garlic and whisk with 3 tbsp soy sauce and 2 tbsp honey.',
+            'Pour sauce into the pan and simmer 3 minutes until glossy and sticky. Toss in spinach for the last 30 seconds to wilt.',
+            'Serve over hot rice and top with sliced scallions.'
+          ],
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'r-2',
+          household_id: hhId,
+          title: '20-Minute Blistered Tomato Cream Rigatoni',
+          source_type: 'instagram',
+          source_url: 'https://www.instagram.com/',
+          image_url: '',
+          prep_minutes: 5,
+          cook_minutes: 15,
+          servings: 3,
+          notes: 'Save half a cup of starchy pasta water before draining!',
+          instructions: [
+            'Boil a salted pot of water and cook rigatoni until al dente.',
+            'In a large skillet, sauté whole cherry tomatoes in olive oil over medium-high heat until they burst (about 6 minutes).',
+            'Add minced garlic and cook 1 minute until fragrant.',
+            'Lower heat, pour in heavy cream and a splash of pasta water, then stir in grated parmesan.',
+            'Toss the cooked pasta and baby spinach directly in the sauce until glossy.'
+          ],
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'r-3',
+          household_id: hhId,
+          title: 'Crispy Black Bean & Avocado Tacos',
+          source_type: 'web',
+          source_url: 'https://example.com/tacos',
+          image_url: '',
+          prep_minutes: 10,
+          cook_minutes: 10,
+          servings: 2,
+          notes: 'Toast tortillas directly over a low flame or dry skillet.',
+          instructions: [
+            'Warm drained black beans in a small skillet with minced garlic and a pinch of salt, mashing half lightly.',
+            'Warm corn tortillas in a dry pan until lightly charred and pliable.',
+            'Slice avocado and squeeze fresh lime juice over top with a pinch of salt.',
+            'Assemble tacos with smashed black beans, sliced avocado, and extra lime.'
+          ],
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'r-4',
+          household_id: hhId,
+          title: '10-Minute Garlicky Spinach & Egg Fried Rice',
+          source_type: 'manual',
+          source_url: '',
+          image_url: '',
+          prep_minutes: 5,
+          cook_minutes: 10,
+          servings: 2,
+          notes: 'Best with day-old cold rice.',
+          instructions: [
+            'Scramble 3 eggs in a hot oiled skillet until just set, then push to the side.',
+            'Add minced garlic and cooked jasmine rice, stir-frying on high heat for 3 minutes.',
+            'Drizzle soy sauce around the edges of the pan so it caramelizes slightly.',
+            'Fold in baby spinach and sliced scallions until spinach wilts. Serve hot.'
+          ],
+          created_at: new Date().toISOString()
+        }
+      ];
+
+      const recipeIngredients = [
+        // r-1: Honey Garlic Chicken (100% Ready Now!)
+        { id: 'ri-1', recipe_id: 'r-1', canonical_ingredient_id: 'c-chicken', raw_text: '1.5 lbs boneless chicken thighs, cubed', quantity: 1.5, unit: 'lbs', is_optional: false },
+        { id: 'ri-2', recipe_id: 'r-1', canonical_ingredient_id: 'c-garlic', raw_text: '4 cloves garlic, minced', quantity: 4, unit: 'cloves', is_optional: false },
+        { id: 'ri-3', recipe_id: 'r-1', canonical_ingredient_id: 'c-soy', raw_text: '3 tbsp soy sauce', quantity: 3, unit: 'tbsp', is_optional: false },
+        { id: 'ri-4', recipe_id: 'r-1', canonical_ingredient_id: 'c-honey', raw_text: '2 tbsp honey', quantity: 2, unit: 'tbsp', is_optional: false },
+        { id: 'ri-5', recipe_id: 'r-1', canonical_ingredient_id: 'c-rice', raw_text: '1 cup jasmine rice', quantity: 1, unit: 'cup', is_optional: false },
+        { id: 'ri-6', recipe_id: 'r-1', canonical_ingredient_id: 'c-scallion', raw_text: '2 scallions, thinly sliced', quantity: 2, unit: 'stalks', is_optional: false },
+        { id: 'ri-7', recipe_id: 'r-1', canonical_ingredient_id: 'c-spinach', raw_text: '2 handfuls baby spinach', quantity: 2, unit: 'cups', is_optional: true },
+
+        // r-2: Blistered Tomato Cream Rigatoni (Missing 1: heavy cream!)
+        { id: 'ri-8', recipe_id: 'r-2', canonical_ingredient_id: 'c-pasta', raw_text: '12 oz rigatoni pasta', quantity: 12, unit: 'oz', is_optional: false },
+        { id: 'ri-9', recipe_id: 'r-2', canonical_ingredient_id: 'c-tomato', raw_text: '1 pint cherry tomatoes', quantity: 1, unit: 'pint', is_optional: false },
+        { id: 'ri-10', recipe_id: 'r-2', canonical_ingredient_id: 'c-garlic', raw_text: '3 cloves garlic, sliced', quantity: 3, unit: 'cloves', is_optional: false },
+        { id: 'ri-11', recipe_id: 'r-2', canonical_ingredient_id: 'c-cream', raw_text: '1/2 cup heavy cream', quantity: 0.5, unit: 'cup', is_optional: false },
+        { id: 'ri-12', recipe_id: 'r-2', canonical_ingredient_id: 'c-parm', raw_text: '1/2 cup grated parmesan', quantity: 0.5, unit: 'cup', is_optional: false },
+        { id: 'ri-13', recipe_id: 'r-2', canonical_ingredient_id: 'c-spinach', raw_text: '2 cups baby spinach', quantity: 2, unit: 'cups', is_optional: false },
+        { id: 'ri-14', recipe_id: 'r-2', canonical_ingredient_id: 'c-oliveoil', raw_text: '2 tbsp olive oil', quantity: 2, unit: 'tbsp', is_optional: false },
+
+        // r-3: Black Bean Tacos (Missing 2: lime, corn tortilla!)
+        { id: 'ri-15', recipe_id: 'r-3', canonical_ingredient_id: 'c-blackbean', raw_text: '1 can black beans, drained', quantity: 1, unit: 'can', is_optional: false },
+        { id: 'ri-16', recipe_id: 'r-3', canonical_ingredient_id: 'c-avocado', raw_text: '1 ripe avocado, sliced', quantity: 1, unit: 'whole', is_optional: false },
+        { id: 'ri-17', recipe_id: 'r-3', canonical_ingredient_id: 'c-tortilla', raw_text: '6 corn tortillas', quantity: 6, unit: 'count', is_optional: false },
+        { id: 'ri-18', recipe_id: 'r-3', canonical_ingredient_id: 'c-lime', raw_text: '1 fresh lime', quantity: 1, unit: 'whole', is_optional: false },
+        { id: 'ri-19', recipe_id: 'r-3', canonical_ingredient_id: 'c-garlic', raw_text: '2 cloves garlic, minced', quantity: 2, unit: 'cloves', is_optional: false },
+
+        // r-4: Egg Fried Rice (100% Ready Now!)
+        { id: 'ri-20', recipe_id: 'r-4', canonical_ingredient_id: 'c-rice', raw_text: '2 cups cooked jasmine rice', quantity: 2, unit: 'cups', is_optional: false },
+        { id: 'ri-21', recipe_id: 'r-4', canonical_ingredient_id: 'c-egg', raw_text: '3 large eggs', quantity: 3, unit: 'count', is_optional: false },
+        { id: 'ri-22', recipe_id: 'r-4', canonical_ingredient_id: 'c-spinach', raw_text: '2 cups baby spinach', quantity: 2, unit: 'cups', is_optional: false },
+        { id: 'ri-23', recipe_id: 'r-4', canonical_ingredient_id: 'c-soy', raw_text: '2 tbsp soy sauce', quantity: 2, unit: 'tbsp', is_optional: false },
+        { id: 'ri-24', recipe_id: 'r-4', canonical_ingredient_id: 'c-scallion', raw_text: '2 scallions, chopped', quantity: 2, unit: 'stalks', is_optional: false },
+        { id: 'ri-25', recipe_id: 'r-4', canonical_ingredient_id: 'c-garlic', raw_text: '2 cloves garlic', quantity: 2, unit: 'cloves', is_optional: false },
+      ];
+
+      const shoppingList = [
+        { id: 's-1', household_id: hhId, canonical_ingredient_id: 'c-cream', label: 'Heavy Cream (pint)', category: 'dairy', is_checked: false, added_from_recipe_id: 'r-2', created_at: new Date().toISOString() },
+        { id: 's-2', household_id: hhId, canonical_ingredient_id: 'c-scallion', label: 'Scallions (running low)', category: 'produce', is_checked: false, added_from_recipe_id: null, created_at: new Date().toISOString() },
+        { id: 's-3', household_id: hhId, canonical_ingredient_id: 'c-lime', label: 'Limes (2)', category: 'produce', is_checked: false, added_from_recipe_id: 'r-3', created_at: new Date().toISOString() },
+      ];
+
+      return { canonicalList, pantryItems, recipes, recipeIngredients, shoppingList };
+    }
+
+    // =========================================================
+    // 3. APP STATE & PERSISTENCE
+    // =========================================================
+    const STORAGE_KEY_CONFIG = 'kitchen_os_config_v1';
+    const STORAGE_KEY_DEMO = 'kitchen_os_demo_data_v1';
+
+    let sbClient = null;
+    let realtimeChannel = null;
+    let realtimeRefreshTimer = null;
+    let authSubscription = null;
+    let wakeLockSentinel = null;
+    let pendingRecipePhotoFile = null;
+    let photoUpdateTargetRecipeId = null;
+
+    const state = {
+      activeTab: 'cook', // 'cook' | 'pantry' | 'recipes' | 'shop'
+      mode: 'demo', // 'demo' | 'supabase'
+      householdId: 'demo-household',
+      householdName: 'My Kitchen',
+      user: null, // Supabase Auth user object when signed in
+      realtimeStatus: 'off', // 'off' | 'connecting' | 'subscribed' | 'error'
+      storageStatus: 'unknown', // 'unknown' | 'ready' | 'missing_bucket' | 'error'
+      connectionInfo: {
+        connected: false,
+        checkedAt: null,
+        householdsCount: 0,
+        pantryCount: 0,
+        recipesCount: 0,
+        shoppingCount: 0,
+        needsHouseholdInit: false,
+        missingTables: false,
+        lastError: null,
+      },
+      config: {
+        supabaseUrl: DEFAULT_SUPABASE_URL,
+        supabaseKey: DEFAULT_SUPABASE_KEY,
+        geminiKey: '',
+        preferDemo: false,
+      },
+      // Data collections
+      canonicalIngredients: [],
+      pantryItems: [],
+      recipes: [],
+      recipeIngredients: [],
+      shoppingList: [],
+      // UI Filters
+      pantryLocationFilter: 'all',
+      pantrySearch: '',
+      pantryShowOut: false,
+      recipeSourceFilter: 'all',
+      recipeSearch: '',
+      cookUseSoonOnly: false,
+      // Cook mode ephemeral state
+      checkedSteps: {}, // { recipeId: Set(stepIndex) }
+      wakeLockActive: false,
+      // Receipt review queue
+      pendingReceiptItems: [],
+      pendingReceiptArchiveUrl: null,
+      isLoading: false,
+    };
+
+    function loadSavedConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CONFIG);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.config = {
+            ...state.config,
+            ...parsed,
+            supabaseUrl: parsed.supabaseUrl || DEFAULT_SUPABASE_URL,
+            supabaseKey: parsed.supabaseKey || DEFAULT_SUPABASE_KEY,
+          };
+        }
+      } catch (e) {}
+    }
+
+    function saveConfig() {
+      localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(state.config));
+    }
+
+    function loadDemoData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_DEMO);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.canonicalIngredients = parsed.canonicalIngredients || [];
+          state.pantryItems = parsed.pantryItems || [];
+          state.recipes = parsed.recipes || [];
+          state.recipeIngredients = parsed.recipeIngredients || [];
+          state.shoppingList = parsed.shoppingList || [];
+          return;
+        }
+      } catch (e) {}
+      const starter = buildStarterData();
+      state.canonicalIngredients = starter.canonicalList;
+      state.pantryItems = starter.pantryItems;
+      state.recipes = starter.recipes;
+      state.recipeIngredients = starter.recipeIngredients;
+      state.shoppingList = starter.shoppingList;
+      saveDemoData();
+    }
+
+    function saveDemoData() {
+      if (state.mode !== 'demo') return;
+      localStorage.setItem(STORAGE_KEY_DEMO, JSON.stringify({
+        canonicalIngredients: state.canonicalIngredients,
+        pantryItems: state.pantryItems,
+        recipes: state.recipes,
+        recipeIngredients: state.recipeIngredients,
+        shoppingList: state.shoppingList,
+      }));
+    }
+
+    // =========================================================
+    // 4. SUPABASE LIVE CONNECTION, AUTH, REALTIME & STORAGE
+    // =========================================================
+    // Complete idempotent SQL: creates all Kitchen OS tables, view, Realtime sync, Storage bucket, and refreshes schema cache
+    const SUPABASE_SETUP_SQL = `-- =========================================================
+-- Kitchen OS: Complete All-in-One Supabase Setup SQL
+-- Safe to run multiple times
+-- =========================================================
+
+-- 1. Households (lets multiple devices/accounts share one kitchen)
+create table if not exists public.households (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default 'My Kitchen',
+  created_at timestamptz default now()
+);
+
+create table if not exists public.household_members (
+  household_id uuid references public.households(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  role text default 'member',
+  primary key (household_id, user_id)
+);
+
+-- 2. Canonical Ingredients (matches receipts to recipes)
+create table if not exists public.canonical_ingredients (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references public.households(id) on delete cascade,
+  name text not null,
+  category text default 'other',
+  is_staple boolean default false,
+  default_shelf_life_days int,
+  unique (household_id, name)
+);
+
+-- 3. Live Pantry Inventory
+create table if not exists public.pantry_items (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references public.households(id) on delete cascade,
+  canonical_ingredient_id uuid references public.canonical_ingredients(id) on delete cascade,
+  raw_label text,
+  status text not null default 'in_stock' check (status in ('in_stock', 'low', 'out')),
+  location text default 'pantry' check (location in ('fridge', 'freezer', 'pantry', 'counter')),
+  purchased_at date default current_date,
+  expires_at date,
+  updated_at timestamptz default now()
+);
+
+-- 4. Recipes & Ingredients
+create table if not exists public.recipes (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references public.households(id) on delete cascade,
+  title text not null,
+  source_type text not null check (source_type in ('web', 'tiktok', 'instagram', 'manual', 'email')),
+  source_url text,
+  image_url text,
+  prep_minutes int,
+  cook_minutes int,
+  servings int,
+  instructions jsonb not null default '[]'::jsonb,
+  notes text,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.recipe_ingredients (
+  id uuid primary key default gen_random_uuid(),
+  recipe_id uuid references public.recipes(id) on delete cascade,
+  canonical_ingredient_id uuid references public.canonical_ingredients(id) on delete set null,
+  raw_text text not null,
+  quantity numeric,
+  unit text,
+  is_optional boolean default false
+);
+
+-- 5. Shopping List
+create table if not exists public.shopping_list (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references public.households(id) on delete cascade,
+  canonical_ingredient_id uuid references public.canonical_ingredients(id) on delete set null,
+  label text not null,
+  category text default 'other',
+  is_checked boolean default false,
+  added_from_recipe_id uuid references public.recipes(id) on delete set null,
+  created_at timestamptz default now()
+);
+
+-- 6. "What Can I Make?" Live Scoring View
+create or replace view public.recipe_match_scores as
+with required as (
+  select r.id as recipe_id, r.household_id, ri.canonical_ingredient_id
+  from public.recipes r
+  join public.recipe_ingredients ri on ri.recipe_id = r.id
+  join public.canonical_ingredients ci on ci.id = ri.canonical_ingredient_id
+  where ri.is_optional = false and ci.is_staple = false
+),
+in_stock as (
+  select distinct household_id, canonical_ingredient_id
+  from public.pantry_items
+  where status in ('in_stock', 'low')
+)
+select
+  r.id as recipe_id,
+  r.household_id,
+  r.title,
+  count(distinct req.canonical_ingredient_id) as total_required,
+  count(distinct ins.canonical_ingredient_id) as matched_count,
+  count(distinct req.canonical_ingredient_id) - count(distinct ins.canonical_ingredient_id) as missing_count,
+  round(100.0 * count(distinct ins.canonical_ingredient_id) / nullif(count(distinct req.canonical_ingredient_id), 0), 0) as match_pct
+from public.recipes r
+left join required req on req.recipe_id = r.id
+left join in_stock ins
+  on ins.household_id = r.household_id
+ and ins.canonical_ingredient_id = req.canonical_ingredient_id
+group by r.id, r.household_id, r.title;
+
+-- 7. Enable Realtime live sync across phones
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array['pantry_items', 'shopping_list', 'recipes', 'recipe_ingredients', 'canonical_ingredients']
+  loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    exception when duplicate_object then null;
+    end;
+  end loop;
+end $$;
+
+-- 8. Create public Storage bucket & policies for dish & receipt photos
+insert into storage.buckets (id, name, public)
+values ('kitchen-photos', 'kitchen-photos', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Public read kitchen photos" on storage.objects;
+create policy "Public read kitchen photos"
+on storage.objects for select
+using (bucket_id = 'kitchen-photos');
+
+drop policy if exists "Allow upload kitchen photos" on storage.objects;
+create policy "Allow upload kitchen photos"
+on storage.objects for insert
+with check (bucket_id = 'kitchen-photos');
+
+drop policy if exists "Allow update kitchen photos" on storage.objects;
+create policy "Allow update kitchen photos"
+on storage.objects for update
+using (bucket_id = 'kitchen-photos');
+
+-- 9. Reload Supabase API schema cache immediately
+notify pgrst, 'reload schema';`;
+
+    async function connectToSupabase(url, key, silent = false) {
+      if (!url || !key) {
+        throw new Error('Please enter both your Supabase Project URL and Publishable Key.');
+      }
+      const cleanUrl = url.trim().replace(/\/$/, '');
+      const cleanKey = key.trim();
+
+      // Tear down previous subscriptions if reconnecting
+      teardownSupabaseListeners();
+
+      const client = window.supabase.createClient(cleanUrl, cleanKey);
+      sbClient = client;
+
+      // 1. Check current Auth session & listen for login/logout changes
+      try {
+        const { data: sessionData } = await client.auth.getSession();
+        state.user = sessionData?.session?.user || null;
+      } catch (e) {
+        state.user = null;
+      }
+
+      const { data: authSubData } = client.auth.onAuthStateChange(async (event, session) => {
+        const prevUserId = state.user?.id || null;
+        state.user = session?.user || null;
+        updateHeaderStatus();
+        if (state.mode === 'supabase' && (event === 'SIGNED_IN' || event === 'SIGNED_OUT')) {
+          if (prevUserId !== (state.user?.id || null)) {
+            await resolveActiveHouseholdReadOnly();
+            await fetchAllSupabaseData();
+            subscribeToRealtime();
+            render();
+          }
+        }
+      });
+      authSubscription = authSubData?.subscription || null;
+
+      // 2. Read-only connection check on existing tables (does NOT create or alter anything)
+      const [hhCheck, pCheck, rCheck, sCheck] = await Promise.all([
+        client.from('households').select('*').order('created_at', { ascending: true }).limit(5),
+        client.from('pantry_items').select('id', { count: 'exact', head: true }),
+        client.from('recipes').select('id', { count: 'exact', head: true }),
+        client.from('shopping_list').select('id', { count: 'exact', head: true }),
+      ]);
+
+      if (hhCheck.error) {
+        const errMsg = hhCheck.error.message || '';
+        const isMissingTable = hhCheck.error.code === 'PGRST205'
+          || errMsg.toLowerCase().includes('schema cache')
+          || errMsg.toLowerCase().includes('could not find the table');
+
+        state.connectionInfo.connected = false;
+        state.connectionInfo.missingTables = isMissingTable;
+        state.connectionInfo.lastError = errMsg;
+
+        if (isMissingTable) {
+          teardownSupabaseListeners();
+          sbClient = null;
+          state.mode = 'demo';
+          updateHeaderStatus();
+          render();
+          if (!silent) {
+            throw new Error('Tables not found in tanuved\'s Project yet. Copy and run the All-in-One Setup SQL below in your Supabase SQL Editor, then tap Save & Connect.');
+          }
+          return;
+        }
+
+        console.warn('Supabase read check notice:', hhCheck.error);
+        if (errMsg.toLowerCase().includes('row-level security')) {
+          throw new Error('Supabase RLS is enabled on your tables. Sign in via the Account icon (top-right) or check your RLS policies in Supabase.');
+        }
+        throw new Error(`Could not connect: ${errMsg}`);
+      }
+
+      state.mode = 'supabase';
+      state.config.supabaseUrl = cleanUrl;
+      state.config.supabaseKey = cleanKey;
+      state.config.preferDemo = false;
+      saveConfig();
+
+      state.connectionInfo = {
+        connected: true,
+        checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        householdsCount: (hhCheck.data || []).length,
+        pantryCount: pCheck.count ?? 0,
+        recipesCount: rCheck.count ?? 0,
+        shoppingCount: sCheck.count ?? 0,
+        needsHouseholdInit: false,
+        missingTables: false,
+        lastError: null,
+      };
+
+      // 3. Pick active household (read-only — never writes on initial connect!)
+      await resolveActiveHouseholdReadOnly(hhCheck.data || []);
+
+      // 4. Load rows if a household exists, otherwise keep clean empty state until user acts
+      if (state.householdId) {
+        await fetchAllSupabaseData();
+      } else {
+        state.canonicalIngredients = [];
+        state.pantryItems = [];
+        state.recipes = [];
+        state.recipeIngredients = [];
+        state.shoppingList = [];
+      }
+
+      // 5. Subscribe to Supabase Realtime for instant multi-device sync
+      subscribeToRealtime();
+
+      // 6. Probe Storage bucket availability (read-only list call)
+      checkStorageBucketStatus();
+
+      updateHeaderStatus();
+      render();
+      if (!silent) showToast('Connected to tanuved\'s Project (Supabase Live)!', 'success');
+    }
+
+    async function resolveActiveHouseholdReadOnly(prefetchedHouseholds = null) {
+      if (!sbClient) return;
+      let household = null;
+
+      // If signed in, prefer the household linked to this user in household_members
+      if (state.user) {
+        const { data: memberships } = await sbClient
+          .from('household_members')
+          .select('household_id, households(id, name)')
+          .eq('user_id', state.user.id)
+          .limit(1);
+        if (memberships && memberships.length > 0 && memberships[0].households) {
+          household = memberships[0].households;
+        }
+      }
+
+      // Otherwise use the first existing household in the project (read-only)
+      if (!household) {
+        const hhList = prefetchedHouseholds !== null
+          ? prefetchedHouseholds
+          : ((await sbClient.from('households').select('*').order('created_at', { ascending: true }).limit(1)).data || []);
+        if (hhList.length > 0) {
+          household = hhList[0];
+        }
+      }
+
+      if (household) {
+        state.householdId = household.id;
+        state.householdName = household.name || 'My Kitchen';
+        state.connectionInfo.needsHouseholdInit = false;
+      } else {
+        state.householdId = null;
+        state.householdName = 'My Kitchen';
+        state.connectionInfo.needsHouseholdInit = true;
+      }
+    }
+
+    // Called ONLY when the user explicitly initializes their kitchen or saves their first item
+    async function ensureHouseholdExists(kitchenName = 'My Kitchen') {
+      if (state.mode !== 'supabase' || !sbClient) return state.householdId;
+      if (state.householdId) return state.householdId;
+
+      const { data: created, error: createErr } = await sbClient
+        .from('households')
+        .insert({ name: kitchenName })
+        .select()
+        .single();
+      if (createErr) throw new Error(`Could not create household: ${createErr.message}`);
+
+      state.householdId = created.id;
+      state.householdName = created.name || kitchenName;
+      state.connectionInfo.needsHouseholdInit = false;
+      state.connectionInfo.householdsCount = Math.max(1, state.connectionInfo.householdsCount);
+
+      // Link signed-in user as owner in household_members
+      if (state.user) {
+        await sbClient
+          .from('household_members')
+          .upsert({ household_id: created.id, user_id: state.user.id, role: 'owner' }, { onConflict: 'household_id,user_id' });
+      }
+
+      return created.id;
+    }
+
+    async function initializeKitchenInSupabase(withStarterData = false) {
+      if (state.mode !== 'supabase' || !sbClient) return;
+      try {
+        await ensureHouseholdExists('My Kitchen');
+        if (withStarterData) {
+          await seedStarterIntoSupabase();
+        } else {
+          await fetchAllSupabaseData();
+          render();
+          showToast('Kitchen workspace initialized in Supabase!', 'success');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function teardownSupabaseListeners() {
+      if (realtimeChannel && sbClient) {
+        try { sbClient.removeChannel(realtimeChannel); } catch (e) {}
+      }
+      realtimeChannel = null;
+      state.realtimeStatus = 'off';
+      if (authSubscription) {
+        try { authSubscription.unsubscribe(); } catch (e) {}
+      }
+      authSubscription = null;
+    }
+
+    function subscribeToRealtime() {
+      if (!sbClient || state.mode !== 'supabase') return;
+      if (realtimeChannel) {
+        try { sbClient.removeChannel(realtimeChannel); } catch (e) {}
+        realtimeChannel = null;
+      }
+
+      state.realtimeStatus = 'connecting';
+      updateHeaderStatus();
+
+      const handleChange = () => {
+        // Debounce rapid batch updates (e.g. receipt confirmation or starter seeding)
+        clearTimeout(realtimeRefreshTimer);
+        realtimeRefreshTimer = setTimeout(async () => {
+          try {
+            if (!state.householdId) await resolveActiveHouseholdReadOnly();
+            if (state.householdId) {
+              await fetchAllSupabaseData();
+              render();
+            }
+          } catch (e) {
+            console.warn('Realtime sync refresh error:', e);
+          }
+        }, 350);
+      };
+
+      realtimeChannel = sbClient
+        .channel('kitchen-os-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'pantry_items' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_list' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, handleChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'canonical_ingredients' }, handleChange)
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            state.realtimeStatus = 'subscribed';
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            state.realtimeStatus = 'error';
+          } else {
+            state.realtimeStatus = 'connecting';
+          }
+          updateHeaderStatus();
+        });
+    }
+
+    async function checkStorageBucketStatus() {
+      if (!sbClient || state.mode !== 'supabase') {
+        state.storageStatus = 'unknown';
+        return;
+      }
+      try {
+        const { error } = await sbClient.storage.from(STORAGE_BUCKET).list('', { limit: 1 });
+        if (error) {
+          const msg = (error.message || '').toLowerCase();
+          state.storageStatus = msg.includes('not found') || msg.includes('bucket') ? 'missing_bucket' : 'error';
+        } else {
+          state.storageStatus = 'ready';
+        }
+      } catch (e) {
+        state.storageStatus = 'error';
+      }
+    }
+
+    async function uploadPhotoToStorage(file, folder = 'recipes') {
+      if (state.mode !== 'supabase' || !sbClient || !file) return null;
+      const ext = (file.name && file.name.includes('.')) ? file.name.split('.').pop().toLowerCase() : 'jpg';
+      const hhPrefix = state.householdId || 'shared';
+      const path = `${hhPrefix}/${folder}/${Date.now()}-${uid().slice(0, 8)}.${ext}`;
+
+      const { error: uploadErr } = await sbClient.storage
+        .from(STORAGE_BUCKET)
+        .upload(path, file, { cacheControl: '3600', upsert: true, contentType: file.type || 'image/jpeg' });
+
+      if (uploadErr) {
+        const msg = (uploadErr.message || '').toLowerCase();
+        if (msg.includes('not found') || msg.includes('bucket')) {
+          state.storageStatus = 'missing_bucket';
+          throw new Error(`Storage bucket "${STORAGE_BUCKET}" not created yet. Open Settings → Setup SQL to create it in 1 click.`);
+        }
+        throw new Error(`Photo upload failed: ${uploadErr.message}`);
+      }
+
+      state.storageStatus = 'ready';
+      const { data: pubData } = sbClient.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+      return pubData?.publicUrl || null;
+    }
+
+    async function fetchAllSupabaseData() {
+      if (!sbClient || state.mode !== 'supabase' || !state.householdId) return;
+      const hhId = state.householdId;
+
+      const [canonRes, pantryRes, recipesRes, shopRes] = await Promise.all([
+        sbClient.from('canonical_ingredients').select('*').eq('household_id', hhId),
+        sbClient.from('pantry_items').select('*').eq('household_id', hhId).order('updated_at', { ascending: false }),
+        sbClient.from('recipes').select('*').eq('household_id', hhId).order('created_at', { ascending: false }),
+        sbClient.from('shopping_list').select('*').eq('household_id', hhId).order('created_at', { ascending: false }),
+      ]);
+
+      if (canonRes.error) throw canonRes.error;
+      if (pantryRes.error) throw pantryRes.error;
+      if (recipesRes.error) throw recipesRes.error;
+      if (shopRes.error) throw shopRes.error;
+
+      state.canonicalIngredients = canonRes.data || [];
+      state.pantryItems = pantryRes.data || [];
+      state.recipes = recipesRes.data || [];
+      state.shoppingList = shopRes.data || [];
+
+      state.connectionInfo.pantryCount = state.pantryItems.length;
+      state.connectionInfo.recipesCount = state.recipes.length;
+      state.connectionInfo.shoppingCount = state.shoppingList.length;
+      state.connectionInfo.checkedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      if (state.recipes.length > 0) {
+        const recipeIds = state.recipes.map(r => r.id);
+        const { data: riData, error: riErr } = await sbClient
+          .from('recipe_ingredients')
+          .select('*')
+          .in('recipe_id', recipeIds);
+        if (riErr) throw riErr;
+        state.recipeIngredients = riData || [];
+      } else {
+        state.recipeIngredients = [];
+      }
+    }
+
+    async function seedStarterIntoSupabase() {
+      if (state.mode !== 'supabase' || !sbClient) return;
+      showToast('Loading starter kitchen into Supabase...', 'info');
+      try {
+        await ensureHouseholdExists('My Kitchen');
+        const starter = buildStarterData();
+        const canonIdMap = {};
+
+        for (const c of starter.canonicalList) {
+          const row = await dbGetOrCreateCanonical(c.name, c.category, c.default_shelf_life_days, c.is_staple);
+          canonIdMap[c.id] = row.id;
+        }
+
+        const pantryPayload = starter.pantryItems.map(p => ({
+          household_id: state.householdId,
+          canonical_ingredient_id: canonIdMap[p.canonical_ingredient_id],
+          raw_label: p.raw_label,
+          status: p.status,
+          location: p.location,
+          purchased_at: p.purchased_at,
+          expires_at: p.expires_at,
+        }));
+        const { error: pErr } = await sbClient.from('pantry_items').insert(pantryPayload);
+        if (pErr) throw pErr;
+
+        const recipeIdMap = {};
+        for (const r of starter.recipes) {
+          const { data: insertedR, error: rErr } = await sbClient.from('recipes').insert({
+            household_id: state.householdId,
+            title: r.title,
+            source_type: r.source_type,
+            source_url: r.source_url,
+            image_url: r.image_url,
+            prep_minutes: r.prep_minutes,
+            cook_minutes: r.cook_minutes,
+            servings: r.servings,
+            instructions: r.instructions,
+            notes: r.notes,
+          }).select().single();
+          if (rErr) throw rErr;
+          recipeIdMap[r.id] = insertedR.id;
+        }
+
+        const riPayload = starter.recipeIngredients.map(ri => ({
+          recipe_id: recipeIdMap[ri.recipe_id],
+          canonical_ingredient_id: canonIdMap[ri.canonical_ingredient_id],
+          raw_text: ri.raw_text,
+          quantity: ri.quantity,
+          unit: ri.unit,
+          is_optional: ri.is_optional,
+        }));
+        const { error: riErr } = await sbClient.from('recipe_ingredients').insert(riPayload);
+        if (riErr) throw riErr;
+
+        const shopPayload = starter.shoppingList.map(s => ({
+          household_id: state.householdId,
+          canonical_ingredient_id: canonIdMap[s.canonical_ingredient_id],
+          label: s.label,
+          category: s.category,
+          is_checked: s.is_checked,
+          added_from_recipe_id: s.added_from_recipe_id ? recipeIdMap[s.added_from_recipe_id] : null,
+        }));
+        const { error: sErr } = await sbClient.from('shopping_list').insert(shopPayload);
+        if (sErr) throw sErr;
+
+        await fetchAllSupabaseData();
+        render();
+        showToast('Starter kitchen loaded into your Supabase database!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error loading starter data: ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================
+    // 5. UNIFIED DATA MUTATIONS (DEMO OR LIVE SUPABASE)
+    // =========================================================
+    async function dbGetOrCreateCanonical(rawName, category = 'other', shelfLife = null, isStaple = null) {
+      if (state.mode === 'supabase') await ensureHouseholdExists();
+      const normalized = normalizeCanonical(rawName);
+      const existing = state.canonicalIngredients.find(c => c.name === normalized);
+      if (existing) return existing;
+
+      const stapleFlag = isStaple !== null ? isStaple : STAPLE_NAMES.has(normalized);
+      const shelf = shelfLife || defaultShelfLife(category, normalized);
+
+      if (state.mode === 'supabase' && sbClient) {
+        const { data, error } = await sbClient
+          .from('canonical_ingredients')
+          .upsert({
+            household_id: state.householdId,
+            name: normalized,
+            category: category || 'other',
+            is_staple: stapleFlag,
+            default_shelf_life_days: shelf,
+          }, { onConflict: 'household_id,name' })
+          .select()
+          .single();
+        if (error) throw error;
+        if (!state.canonicalIngredients.some(c => c.id === data.id)) {
+          state.canonicalIngredients.push(data);
+        }
+        return data;
+      } else {
+        const created = {
+          id: uid(),
+          household_id: state.householdId,
+          name: normalized,
+          category: category || 'other',
+          is_staple: stapleFlag,
+          default_shelf_life_days: shelf,
+        };
+        state.canonicalIngredients.push(created);
+        saveDemoData();
+        return created;
+      }
+    }
+
+    async function dbUpsertPantryItem({ rawLabel, canonicalName, category = 'other', location = null, status = 'in_stock', purchasedAt = null, shelfLifeDays = null }) {
+      const canon = await dbGetOrCreateCanonical(canonicalName || rawLabel, category, shelfLifeDays);
+      const pDate = purchasedAt || todayISO();
+      const shelf = shelfLifeDays || canon.default_shelf_life_days || defaultShelfLife(canon.category, canon.name);
+      const expDate = addDaysISO(pDate, shelf);
+      const loc = location || defaultLocation(canon.category, canon.name);
+
+      // Update existing item with same canonical ingredient if present
+      const existing = state.pantryItems.find(p => p.canonical_ingredient_id === canon.id);
+
+      if (existing) {
+        const updates = {
+          raw_label: rawLabel || existing.raw_label,
+          status,
+          location: loc,
+          purchased_at: pDate,
+          expires_at: expDate,
+          updated_at: new Date().toISOString(),
+        };
+        if (state.mode === 'supabase' && sbClient) {
+          const { data, error } = await sbClient.from('pantry_items').update(updates).eq('id', existing.id).select().single();
+          if (error) throw error;
+          Object.assign(existing, data);
+        } else {
+          Object.assign(existing, updates);
+          saveDemoData();
+        }
+        return existing;
+      } else {
+        const newItem = {
+          household_id: state.householdId,
+          canonical_ingredient_id: canon.id,
+          raw_label: rawLabel || capitalize(canon.name),
+          status,
+          location: loc,
+          purchased_at: pDate,
+          expires_at: expDate,
+          updated_at: new Date().toISOString(),
+        };
+        if (state.mode === 'supabase' && sbClient) {
+          const { data, error } = await sbClient.from('pantry_items').insert(newItem).select().single();
+          if (error) throw error;
+          state.pantryItems.unshift(data);
+          return data;
+        } else {
+          const created = { id: uid(), ...newItem };
+          state.pantryItems.unshift(created);
+          saveDemoData();
+          return created;
+        }
+      }
+    }
+
+    async function dbUpdatePantryStatus(pantryId, newStatus) {
+      const item = state.pantryItems.find(p => p.id === pantryId);
+      if (!item) return;
+      const now = new Date().toISOString();
+
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('pantry_items').update({ status: newStatus, updated_at: now }).eq('id', pantryId);
+        if (error) {
+          showToast('Update failed: ' + error.message, 'error');
+          return;
+        }
+      }
+      item.status = newStatus;
+      item.updated_at = now;
+      saveDemoData();
+      render();
+
+      if (newStatus === 'low' || newStatus === 'out') {
+        const canon = getCanonical(item.canonical_ingredient_id);
+        const label = item.raw_label || (canon ? capitalize(canon.name) : 'Item');
+        showToast(
+          `Marked "${label}" as ${newStatus === 'low' ? 'Running Low' : 'Out'}.`,
+          'action',
+          {
+            label: '+ Add to Shop',
+            onClick: () => dbAddShoppingItem({
+              label: canon ? capitalize(canon.name) : label,
+              canonicalId: item.canonical_ingredient_id,
+              category: canon ? canon.category : 'other',
+            })
+          }
+        );
+      }
+    }
+
+    async function dbDeletePantryItem(pantryId) {
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('pantry_items').delete().eq('id', pantryId);
+        if (error) {
+          showToast('Delete failed: ' + error.message, 'error');
+          return;
+        }
+      }
+      state.pantryItems = state.pantryItems.filter(p => p.id !== pantryId);
+      saveDemoData();
+      render();
+      showToast('Removed from pantry', 'info');
+    }
+
+    async function dbAddShoppingItem({ label, canonicalId = null, category = 'other', addedFromRecipeId = null, silent = false }) {
+      const cleanLabel = (label || '').trim();
+      if (!cleanLabel) return null;
+
+      let canonId = canonicalId;
+      let cat = category;
+      if (!canonId) {
+        const canon = await dbGetOrCreateCanonical(cleanLabel, category);
+        canonId = canon.id;
+        cat = canon.category || category;
+      }
+
+      // Avoid duplicates if already unchecked on list
+      const duplicate = state.shoppingList.find(s => !s.is_checked && (
+        (canonId && s.canonical_ingredient_id === canonId) ||
+        s.label.toLowerCase() === cleanLabel.toLowerCase()
+      ));
+      if (duplicate) {
+        if (!silent) showToast(`"${cleanLabel}" is already on your list`, 'info');
+        return duplicate;
+      }
+
+      const payload = {
+        household_id: state.householdId,
+        canonical_ingredient_id: canonId,
+        label: cleanLabel,
+        category: cat || 'other',
+        is_checked: false,
+        added_from_recipe_id: addedFromRecipeId,
+      };
+
+      if (state.mode === 'supabase' && sbClient) {
+        const { data, error } = await sbClient.from('shopping_list').insert(payload).select().single();
+        if (error) {
+          showToast('Error adding item: ' + error.message, 'error');
+          return null;
+        }
+        state.shoppingList.unshift(data);
+      } else {
+        state.shoppingList.unshift({ id: uid(), created_at: new Date().toISOString(), ...payload });
+        saveDemoData();
+      }
+      render();
+      if (!silent) showToast(`Added "${cleanLabel}" to shopping list`, 'success');
+    }
+
+    async function dbToggleShoppingItem(id) {
+      const item = state.shoppingList.find(s => s.id === id);
+      if (!item) return;
+      const next = !item.is_checked;
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('shopping_list').update({ is_checked: next }).eq('id', id);
+        if (error) {
+          showToast('Error updating item: ' + error.message, 'error');
+          return;
+        }
+      }
+      item.is_checked = next;
+      saveDemoData();
+      render();
+    }
+
+    async function dbDeleteShoppingItem(id) {
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('shopping_list').delete().eq('id', id);
+        if (error) return;
+      }
+      state.shoppingList = state.shoppingList.filter(s => s.id !== id);
+      saveDemoData();
+      render();
+    }
+
+    async function dbMoveCheckedToPantry() {
+      const checked = state.shoppingList.filter(s => s.is_checked);
+      if (checked.length === 0) return;
+
+      try {
+        for (const item of checked) {
+          const canon = getCanonical(item.canonical_ingredient_id);
+          await dbUpsertPantryItem({
+            rawLabel: item.label,
+            canonicalName: canon ? canon.name : item.label,
+            category: item.category || (canon ? canon.category : 'other'),
+            status: 'in_stock',
+            purchasedAt: todayISO(),
+          });
+          await dbDeleteShoppingItem(item.id);
+        }
+        render();
+        showToast(`Moved ${checked.length} item${checked.length > 1 ? 's' : ''} straight into your Pantry!`, 'success');
+      } catch (err) {
+        showToast('Sync error: ' + err.message, 'error');
+      }
+    }
+    async function dbCreateRecipe({ title, sourceType = 'manual', sourceUrl = '', imageUrl = null, prepMinutes = null, cookMinutes = null, servings = null, notes = '', instructions = [], ingredients = [] }) {
+      if (state.mode === 'supabase') await ensureHouseholdExists();
+      const validSources = ['web', 'tiktok', 'instagram', 'manual', 'email'];
+      const safeSource = validSources.includes(sourceType) ? sourceType : 'manual';
+
+      const recipePayload = {
+        household_id: state.householdId,
+        title: title.trim(),
+        source_type: safeSource,
+        source_url: sourceUrl.trim() || null,
+        image_url: imageUrl || null,
+        prep_minutes: prepMinutes ? Number(prepMinutes) : null,
+        cook_minutes: cookMinutes ? Number(cookMinutes) : null,
+        servings: servings ? Number(servings) : null,
+        instructions: instructions.filter(Boolean),
+        notes: notes.trim() || null,
+      };
+
+      let savedRecipe;
+      if (state.mode === 'supabase' && sbClient) {
+        const { data, error } = await sbClient.from('recipes').insert(recipePayload).select().single();
+        if (error) throw error;
+        savedRecipe = data;
+      } else {
+        savedRecipe = { id: uid(), created_at: new Date().toISOString(), ...recipePayload };
+      }
+
+      const savedIngredients = [];
+      for (const ing of ingredients) {
+        if (!ing.raw_text || !ing.raw_text.trim()) continue;
+        const canon = await dbGetOrCreateCanonical(ing.canonical_name || ing.raw_text, ing.category || 'other');
+        const riRow = {
+          recipe_id: savedRecipe.id,
+          canonical_ingredient_id: canon.id,
+          raw_text: ing.raw_text.trim(),
+          quantity: ing.quantity ? Number(ing.quantity) : null,
+          unit: ing.unit || null,
+          is_optional: Boolean(ing.is_optional),
+        };
+        if (state.mode === 'supabase' && sbClient) {
+          const { data, error } = await sbClient.from('recipe_ingredients').insert(riRow).select().single();
+          if (error) throw error;
+          savedIngredients.push(data);
+        } else {
+          savedIngredients.push({ id: uid(), ...riRow });
+        }
+      }
+
+      state.recipes.unshift(savedRecipe);
+      state.recipeIngredients.push(...savedIngredients);
+      saveDemoData();
+      render();
+      return savedRecipe;
+    }
+
+    async function dbUpdateRecipeImage(recipeId, imageUrl) {
+      const rec = state.recipes.find(r => r.id === recipeId);
+      if (!rec) return;
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('recipes').update({ image_url: imageUrl }).eq('id', recipeId);
+        if (error) throw error;
+      }
+      rec.image_url = imageUrl;
+      saveDemoData();
+      render();
+    }
+
+    async function dbDeleteRecipe(recipeId) {
+      if (state.mode === 'supabase' && sbClient) {
+        const { error } = await sbClient.from('recipes').delete().eq('id', recipeId);
+        if (error) {
+          showToast('Error deleting recipe: ' + error.message, 'error');
+          return;
+        }
+      }
+      state.recipes = state.recipes.filter(r => r.id !== recipeId);
+      state.recipeIngredients = state.recipeIngredients.filter(ri => ri.recipe_id !== recipeId);
+      saveDemoData();
+      closeModal();
+      render();
+      showToast('Recipe deleted', 'info');
+    }
+
+    // =========================================================
+    // 6. "WHAT CAN I MAKE?" MATCHING ENGINE
+    // =========================================================
+    function getCanonical(id) {
+      return state.canonicalIngredients.find(c => c.id === id) || null;
+    }
+
+    function getPantryByCanonical(canonId) {
+      return state.pantryItems.find(p => p.canonical_ingredient_id === canonId) || null;
+    }
+
+    function getExpiringSoonItems() {
+      return state.pantryItems
+        .filter(p => (p.status === 'in_stock' || p.status === 'low') && p.expires_at)
+        .map(p => ({ ...p, daysLeft: daysUntil(p.expires_at) }))
+        .filter(p => p.daysLeft !== null && p.daysLeft <= 3)
+        .sort((a, b) => a.daysLeft - b.daysLeft);
+    }
+
+    function computeRecipeScores() {
+      const expiringCanonIds = new Set(getExpiringSoonItems().map(p => p.canonical_ingredient_id));
+
+      return state.recipes.map(recipe => {
+        const ings = state.recipeIngredients.filter(ri => ri.recipe_id === recipe.id);
+        const required = [];
+        const matched = [];
+        const missing = [];
+        const usesExpiring = [];
+
+        const seenCanon = new Set();
+        for (const ri of ings) {
+          const canon = getCanonical(ri.canonical_ingredient_id);
+          if (!canon || ri.is_optional || canon.is_staple) continue;
+          if (seenCanon.has(canon.id)) continue;
+          seenCanon.add(canon.id);
+
+          required.push({ ri, canon });
+          const pantryItem = getPantryByCanonical(canon.id);
+          if (pantryItem && (pantryItem.status === 'in_stock' || pantryItem.status === 'low')) {
+            matched.push({ ri, canon, pantryItem });
+            if (expiringCanonIds.has(canon.id)) {
+              usesExpiring.push(canon.name);
+            }
+          } else {
+            missing.push({ ri, canon });
+          }
+        }
+
+        const totalRequired = required.length;
+        const matchedCount = matched.length;
+        const missingCount = missing.length;
+        const matchPct = totalRequired === 0 ? 100 : Math.round((matchedCount / totalRequired) * 100);
+
+        return {
+          recipe,
+          allIngredients: ings,
+          totalRequired,
+          matchedCount,
+          missingCount,
+          matchPct,
+          missing,
+          matched,
+          usesExpiring,
+        };
+      }).sort((a, b) => {
+        // Prioritize fewer missing, then uses expiring items, then higher match %
+        if (a.missingCount !== b.missingCount) return a.missingCount - b.missingCount;
+        if (b.usesExpiring.length !== a.usesExpiring.length) return b.usesExpiring.length - a.usesExpiring.length;
+        return b.matchPct - a.matchPct;
+      });
+    }
+
+    async function addMissingToShop(recipeId) {
+      const scored = computeRecipeScores().find(s => s.recipe.id === recipeId);
+      if (!scored || scored.missing.length === 0) return;
+
+      let added = 0;
+      for (const m of scored.missing) {
+        await dbAddShoppingItem({
+          label: capitalize(m.canon.name),
+          canonicalId: m.canon.id,
+          category: m.canon.category,
+          addedFromRecipeId: recipeId,
+          silent: true,
+        });
+        added++;
+      }
+      showToast(`Added ${added} missing ingredient${added > 1 ? 's' : ''} to Shop!`, 'success');
+    }
+
+    // =========================================================
+    // 7. GEMINI AI EXTRACTION (RECEIPT OCR, RECIPE PARSER, TEXT INTAKE)
+    // =========================================================
+    async function callGeminiJSON(parts, systemPrompt) {
+      const apiKey = state.config.geminiKey && state.config.geminiKey.trim();
+      if (!apiKey) {
+        throw new Error('NO_GEMINI_KEY');
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.2,
+        }
+      };
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API Error (${res.status}): ${errText.slice(0, 140)}`);
+      }
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('Empty response from AI.');
+      return JSON.parse(text);
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result;
+          const base64 = result.split(',')[1];
+          resolve({ base64, mimeType: file.type || 'image/jpeg' });
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleReceiptImageSelected(event) {
+      const file = event.target.files?.[0];
+      event.target.value = ''; // reset for next time
+      if (!file) return;
+
+      openReceiptScanningModal(true);
+
+      // Archive receipt photo to Supabase Storage in the background if connected & bucket is ready
+      state.pendingReceiptArchiveUrl = null;
+      if (state.mode === 'supabase' && sbClient) {
+        uploadPhotoToStorage(file, 'receipts')
+          .then(url => { state.pendingReceiptArchiveUrl = url; })
+          .catch(() => { /* Non-blocking if Storage bucket isn't created yet */ });
+      }
+
+      const existingCanonical = state.canonicalIngredients.map(c => c.name).join(', ');
+
+      try {
+        const { base64, mimeType } = await fileToBase64(file);
+        const sysPrompt = `You are a grocery receipt & fridge photo parser.
+Extract ONLY edible food/cooking items (ignore tax, bags, paper towels, discounts, totals).
+Normalize each item's "canonical_name" to match an existing canonical ingredient when appropriate: [${existingCanonical}].
+Return strictly a JSON object:
+{
+  "items": [
+    {
+      "raw_label": "Original receipt or item label",
+      "canonical_name": "lowercase singular ingredient name",
+      "category": "produce" | "meat" | "dairy" | "pantry" | "spice" | "frozen" | "other",
+      "location": "fridge" | "freezer" | "pantry" | "counter",
+      "estimated_shelf_life_days": 7
+    }
+  ]
+}`;
+        const result = await callGeminiJSON([
+          { inlineData: { mimeType, data: base64 } },
+          { text: 'Extract all food items from this grocery receipt or fridge photo.' }
+        ], sysPrompt);
+
+        const parsedItems = Array.isArray(result.items) ? result.items : [];
+        if (parsedItems.length === 0) {
+          closeModal();
+          showToast('No food items detected in that photo. Try a clearer shot!', 'info');
+          return;
+        }
+        state.pendingReceiptItems = parsedItems.map(it => ({ ...it, selected: true }));
+        openReceiptReviewModal(false);
+      } catch (err) {
+        if (err.message === 'NO_GEMINI_KEY') {
+          // Demo preview items so users can test the review workflow before adding an AI key
+          state.pendingReceiptItems = [
+            { raw_label: 'Organic Heavy Whipping Cream', canonical_name: 'heavy cream', category: 'dairy', location: 'fridge', estimated_shelf_life_days: 10, selected: true },
+            { raw_label: 'Fresh Limes (3ct)', canonical_name: 'lime', category: 'produce', location: 'fridge', estimated_shelf_life_days: 12, selected: true },
+            { raw_label: 'Stone Ground Corn Tortillas', canonical_name: 'corn tortilla', category: 'pantry', location: 'pantry', estimated_shelf_life_days: 14, selected: true },
+            { raw_label: 'Fresh Cilantro Bunch', canonical_name: 'cilantro', category: 'produce', location: 'fridge', estimated_shelf_life_days: 5, selected: true },
+          ];
+          openReceiptReviewModal(true);
+        } else {
+          closeModal();
+          showToast('Receipt scan failed: ' + err.message, 'error');
+        }
+      }
+    }
+
+    async function runSmartTextIntake(rawText) {
+      const text = (rawText || '').trim();
+      if (!text) return 'Nothing to process.';
+      const existingCanonical = state.canonicalIngredients.map(c => c.name).join(', ');
+
+      // If Gemini key exists, use full AI intent classification!
+      if (state.config.geminiKey && state.config.geminiKey.trim()) {
+        const sysPrompt = `You are a smart kitchen assistant routing quick texts/emails from the user.
+Classify the message into actions:
+- If they bought groceries or have items in stock, add to "pantry_add".
+- If they say they are out of something, need to buy something, or running low, add to "shopping_add" (and "mark_out" if they said they ran out).
+Existing canonical ingredients: [${existingCanonical}].
+Return JSON:
+{
+  "pantry_add": [{ "raw_label": "...", "canonical_name": "...", "category": "produce|meat|dairy|pantry|spice|frozen|other", "location": "fridge|freezer|pantry|counter", "shelf_life_days": 7 }],
+  "shopping_add": [{ "label": "...", "canonical_name": "...", "category": "produce|meat|dairy|pantry|spice|frozen|other" }],
+  "mark_out": ["canonical_name"]
+}`;
+        const result = await callGeminiJSON([{ text }], sysPrompt);
+
+        let summary = [];
+        for (const p of (result.pantry_add || [])) {
+          await dbUpsertPantryItem({
+            rawLabel: p.raw_label,
+            canonicalName: p.canonical_name,
+            category: p.category,
+            location: p.location,
+            shelfLifeDays: p.shelf_life_days,
+          });
+        }
+        if (result.pantry_add?.length) summary.push(`Added ${result.pantry_add.length} to Pantry`);
+
+        for (const s of (result.shopping_add || [])) {
+          await dbAddShoppingItem({ label: s.label, category: s.category, silent: true });
+        }
+        if (result.shopping_add?.length) summary.push(`Added ${result.shopping_add.length} to Shop`);
+
+        for (const outName of (result.mark_out || [])) {
+          const norm = normalizeCanonical(outName);
+          const canon = state.canonicalIngredients.find(c => c.name === norm);
+          if (canon) {
+            const p = getPantryByCanonical(canon.id);
+            if (p) await dbUpdatePantryStatus(p.id, 'out');
+          }
+        }
+        render();
+        return summary.join(' · ') || 'Processed message!';
+      } else {
+        // Lightweight offline rule-based parser so it works immediately even without an AI key!
+        const lower = text.toLowerCase();
+        const isBought = /\b(bought|picked up|got|have|stocked)\b/.test(lower);
+        const cleaned = text
+          .replace(/^(bought|picked up|got|need|grab|buy|out of|ran out of|add)\s+/i, '')
+          .split(/,|\band\b/i)
+          .map(s => s.trim())
+          .filter(Boolean);
+
+        for (const phrase of cleaned) {
+          const itemLabel = capitalize(phrase.replace(/^(some|a|an|more|grab|buy|out of)\s+/i, '').trim());
+          if (!itemLabel) continue;
+          if (isBought) {
+            await dbUpsertPantryItem({ rawLabel: itemLabel, canonicalName: itemLabel });
+          } else {
+            await dbAddShoppingItem({ label: itemLabel, silent: true });
+            if (lower.includes('out of')) {
+              const norm = normalizeCanonical(itemLabel);
+              const canon = state.canonicalIngredients.find(c => c.name === norm);
+              const p = canon && getPantryByCanonical(canon.id);
+              if (p) await dbUpdatePantryStatus(p.id, 'out');
+            }
+          }
+        }
+        render();
+        return isBought
+          ? `Added ${cleaned.length} item(s) to Pantry`
+          : `Added ${cleaned.length} item(s) to Shopping List`;
+      }
+    }
+
+    // =========================================================
+    // 8. SCREEN WAKE LOCK FOR COOK MODE
+    // =========================================================
+    async function toggleWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        showToast('Your browser does not support Screen Wake Lock.', 'info');
+        return;
+      }
+      try {
+        if (state.wakeLockActive && wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+          state.wakeLockActive = false;
+          showToast('Screen lock turned off', 'info');
+        } else {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          state.wakeLockActive = true;
+          wakeLockSentinel.addEventListener('release', () => {
+            state.wakeLockActive = false;
+            const btn = document.getElementById('wake-lock-btn');
+            if (btn) updateWakeLockBtnUI(btn);
+          });
+          showToast('Cook Mode: Screen will stay awake!', 'success');
+        }
+        const btn = document.getElementById('wake-lock-btn');
+        if (btn) updateWakeLockBtnUI(btn);
+      } catch (err) {
+        showToast('Could not lock screen: ' + err.message, 'error');
+      }
+    }
+
+    function updateWakeLockBtnUI(btn) {
+      if (state.wakeLockActive) {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-herb text-white shadow-sm transition';
+        btn.innerHTML = `<i data-lucide="sun" class="w-3.5 h-3.5"></i> Screen Awake`;
+      } else {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 transition';
+        btn.innerHTML = `<i data-lucide="sun" class="w-3.5 h-3.5"></i> Keep Awake`;
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================
+    // 9. RENDERING VIEWS
+    // =========================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateHeaderStatus() {
+      const btn = document.getElementById('db-status-btn');
+      const dot = document.getElementById('db-status-dot');
+      const text = document.getElementById('db-status-text');
+      const authBtn = document.getElementById('auth-header-btn');
+
+      if (state.mode === 'supabase') {
+        btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition active:scale-95 bg-[#E6F0EA] border-[#BED5C7] text-[#355442]';
+        const isLiveSync = state.realtimeStatus === 'subscribed';
+        dot.className = `w-2 h-2 rounded-full bg-herb ${isLiveSync ? 'animate-pulse' : ''}`;
+        text.textContent = isLiveSync ? 'Live Sync' : 'Supabase';
+      } else if (state.connectionInfo.missingTables) {
+        btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition active:scale-95 bg-[#F9EBEE] border-[#E8C5CD] text-blush-dark';
+        dot.className = 'w-2 h-2 rounded-full bg-blush-dark';
+        text.textContent = 'Run SQL';
+      } else {
+        btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition active:scale-95 bg-[#E6EFF6] border-[#C2D7E8] text-[#35607F]';
+        dot.className = 'w-2 h-2 rounded-full bg-coastal';
+        text.textContent = 'Demo Mode';
+      }
+
+      if (authBtn) {
+        if (state.user && state.user.email) {
+          const initial = state.user.email.charAt(0).toUpperCase();
+          authBtn.className = 'w-8 h-8 rounded-full bg-herb text-white border border-herb flex items-center justify-center text-xs font-bold shadow-xs active:scale-95 transition';
+          authBtn.title = `Signed in as ${state.user.email}`;
+          authBtn.innerHTML = escapeHtml(initial);
+        } else {
+          authBtn.className = 'w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold shadow-xs active:scale-95 transition';
+          authBtn.title = 'Sign in to your household account';
+          authBtn.innerHTML = `<i data-lucide="user" class="w-4 h-4"></i>`;
+          lucide.createIcons();
+        }
+      }
+    }
+
+    function render() {
+      updateHeaderStatus();
+
+      // Update nav active states
+      const tabs = ['cook', 'pantry', 'recipes', 'shop'];
+      tabs.forEach(t => {
+        const el = document.getElementById(`nav-${t}`);
+        if (t === state.activeTab) {
+          el.className = 'nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl text-terracotta transition';
+        } else {
+          el.className = 'nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl text-slate-400 hover:text-slate-600 transition';
+        }
+      });
+
+      // Shopping badge count
+      const uncheckedCount = state.shoppingList.filter(s => !s.is_checked).length;
+      const badge = document.getElementById('shop-badge');
+      if (uncheckedCount > 0) {
+        badge.textContent = uncheckedCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      // Header subtitle
+      const subtitles = {
+        cook: 'What can I make right now?',
+        pantry: `${state.pantryItems.filter(p => p.status !== 'out').length} items stocked in ${state.householdName}`,
+        recipes: `${state.recipes.length} saved recipes`,
+        shop: `${uncheckedCount} item${uncheckedCount === 1 ? '' : 's'} left to grab`,
+      };
+      document.getElementById('header-subtitle').textContent = subtitles[state.activeTab];
+
+      // Main view
+      const main = document.getElementById('main-content');
+      if (state.activeTab === 'cook') main.innerHTML = renderCookTab();
+      else if (state.activeTab === 'pantry') main.innerHTML = renderPantryTab();
+      else if (state.activeTab === 'recipes') main.innerHTML = renderRecipesTab();
+      else if (state.activeTab === 'shop') main.innerHTML = renderShopTab();
+
+      lucide.createIcons();
+    }
+
+    // ---------- TAB 1: COOK ("WHAT CAN I MAKE?") ----------
+    function renderCookTab() {
+      let scored = computeRecipeScores();
+      const expiring = getExpiringSoonItems();
+
+      // Demo banner or 1-step SQL setup card if tables aren't created in Supabase yet
+      let demoHint = '';
+      let emptySupabaseBanner = '';
+      if (state.mode === 'supabase' && state.pantryItems.length === 0 && state.recipes.length === 0) {
+        emptySupabaseBanner = `
+          <div class="bg-[#E6F0EA] border border-[#BED5C7] rounded-2xl p-4 space-y-3">
+            <div class="flex items-start gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-herb text-white flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-xs font-extrabold text-[#2A4234]">Connected to tanuved's Project!</p>
+                <p class="text-[11px] text-[#3F5E4B] leading-relaxed">
+                  Your live Supabase tables are empty right now. Load sample food &amp; recipes to try everything out, or start blank.
+                </p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="initializeKitchenInSupabase(true)" class="py-2.5 px-3 rounded-xl bg-herb hover:bg-[#3C5847] text-white text-xs font-bold shadow-xs active:scale-95 transition">
+                Load Starter Kitchen
+              </button>
+              <button onclick="initializeKitchenInSupabase(false)" class="py-2.5 px-3 rounded-xl bg-white border border-[#BED5C7] text-[#2A4234] text-xs font-bold active:scale-95 transition">
+                Start Blank
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (state.mode === 'demo' && state.connectionInfo.missingTables) {
+        demoHint = `
+          <div class="bg-[#FAF0F2] border border-[#E8C5CD] rounded-2xl p-4 space-y-3">
+            <div class="flex items-start gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-blush-dark text-white flex items-center justify-center shrink-0">
+                <i data-lucide="database" class="w-4 h-4"></i>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-xs font-extrabold text-ink">1 Step Left: Create Your Tables in Supabase</p>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Connected to <strong>tanuved's Project</strong>, but your kitchen tables aren't created yet. Run the All-in-One SQL once, then tap Retry.
+                </p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="copyTextToClipboard(SUPABASE_SETUP_SQL, 'All-in-One SQL copied! Paste & Run in Supabase SQL Editor.')" class="py-2 px-3 rounded-xl bg-white border border-slate-200 text-ink text-xs font-bold active:scale-95 transition">
+                1. Copy SQL
+              </button>
+              <a href="https://supabase.com/dashboard/project/${DEFAULT_PROJECT_REF}/sql/new" target="_blank" rel="noopener" class="py-2 px-3 rounded-xl bg-ink text-white text-xs font-bold text-center active:scale-95 transition">
+                2. Open SQL Editor ↗
+              </a>
+            </div>
+            <button onclick="retrySupabaseConnection()" class="w-full py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold shadow-xs active:scale-95 transition">
+              3. I Ran It — Connect Live Now
+            </button>
+          </div>
+        `;
+      } else if (state.mode === 'demo') {
+        demoHint = `
+          <div onclick="openSettingsModal()" class="cursor-pointer bg-gradient-to-r from-[#E6EFF6] to-[#EDF3F7] border border-[#C2D7E8] rounded-2xl p-3.5 flex items-center justify-between gap-3 active:scale-[0.99] transition">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-coastal/15 text-coastal flex items-center justify-center shrink-0">
+                <i data-lucide="database" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="text-xs font-bold text-ink">Running in Demo Mode</p>
+                <p class="text-[11px] text-[#35607F]">Tap here to reconnect to tanuved's Project</p>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-coastal shrink-0"></i>
+          </div>
+        `;
+      }
+
+      // Expiring soon card (Soft Blush Pink & Cool Grey)
+      let expiringBanner = '';
+      if (expiring.length > 0) {
+        const chips = expiring.slice(0, 5).map(item => {
+          const canon = getCanonical(item.canonical_ingredient_id);
+          const name = canon ? capitalize(canon.name) : item.raw_label;
+          const urgency = item.daysLeft <= 0 ? 'Use today' : `${item.daysLeft}d left`;
+          return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-[#E8C5CD] text-[#6E3442]">
+            ${escapeHtml(name)} <span class="text-blush-dark">· ${urgency}</span>
+          </span>`;
+        }).join('');
+
+        expiringBanner = `
+          <div class="bg-[#FAF0F2] border border-[#E8C5CD] rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5 text-[#753544] font-bold text-xs">
+                <i data-lucide="clock" class="w-4 h-4 text-blush-dark"></i>
+                Use Before It Spoils (${expiring.length})
+              </div>
+              <button onclick="toggleCookUseSoon()" class="text-[11px] font-bold px-2.5 py-1 rounded-full transition ${state.cookUseSoonOnly ? 'bg-blush-dark text-white' : 'bg-[#F1D6DC] text-[#753544]'}">
+                ${state.cookUseSoonOnly ? 'Showing Use-Soon ✓' : 'Filter Recipes'}
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${chips}</div>
+          </div>
+        `;
+      }
+
+      if (state.cookUseSoonOnly) {
+        scored = scored.filter(s => s.usesExpiring.length > 0);
+      }
+
+      const readyNow = scored.filter(s => s.missingCount === 0);
+      const almostReady = scored.filter(s => s.missingCount >= 1 && s.missingCount <= 2);
+      const needMore = scored.filter(s => s.missingCount >= 3);
+
+      const renderMatchCard = (item) => {
+        const { recipe, missingCount, matchPct, missing, usesExpiring } = item;
+        const badge = sourceBadgeInfo(recipe.source_type);
+        const totalTime = (recipe.prep_minutes || 0) + (recipe.cook_minutes || 0);
+
+        let statusPill = '';
+        if (missingCount === 0) {
+          statusPill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#E6F0EA] text-herb border border-[#C2D8CA]">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Ready Now
+          </span>`;
+        } else {
+          statusPill = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#E6EFF6] text-[#35607F] border border-[#C2D7E8]">
+            Missing ${missingCount} · ${matchPct}%
+          </span>`;
+        }
+
+        const expiringTag = usesExpiring.length > 0
+          ? `<div class="mt-2 flex items-center gap-1 text-[11px] font-semibold text-blush-dark">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              Uses expiring: ${escapeHtml(usesExpiring.map(capitalize).join(', '))}
+            </div>`
+          : '';
+
+        const missingRow = missingCount > 0
+          ? `<div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <p class="text-[11px] text-slate-500 truncate">
+                <span class="font-semibold text-slate-700">Need:</span> ${escapeHtml(missing.map(m => capitalize(m.canon.name)).join(', '))}
+              </p>
+              <button onclick="event.stopPropagation(); addMissingToShop('${recipe.id}')" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E6EFF6] hover:bg-[#D5E6F2] text-[#2C5573] text-[11px] font-bold active:scale-95 transition">
+                <i data-lucide="shopping-cart" class="w-3 h-3"></i> + Add
+              </button>
+            </div>`
+          : '';
+
+        return `
+          <div onclick="openRecipeDetail('${recipe.id}')" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/90 shadow-sm hover:border-terracotta/50 transition active:scale-[0.99]">
+            <div class="flex items-start justify-between gap-3">
+              ${recipe.image_url ? `
+                <img src="${escapeHtml(recipe.image_url)}" alt="${escapeHtml(recipe.title)}" onerror="this.style.display='none'" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-100 border border-slate-200/60" />
+              ` : ''}
+              <div class="space-y-1 flex-1 min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badge.cls}">${badge.label}</span>
+                  ${totalTime ? `<span class="text-[11px] text-slate-400 font-medium">${totalTime} min</span>` : ''}
+                  ${recipe.servings ? `<span class="text-[11px] text-slate-400 font-medium">· ${recipe.servings} serv</span>` : ''}
+                </div>
+                <h3 class="text-[15px] font-bold text-ink leading-snug">${escapeHtml(recipe.title)}</h3>
+              </div>
+              <div class="shrink-0">${statusPill}</div>
+            </div>
+            ${expiringTag}
+            ${missingRow}
+          </div>
+        `;
+      };
+
+      const renderSection = (title, subtitle, list, icon, iconColor) => {
+        if (list.length === 0) return '';
+        return `
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between px-0.5">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="${icon}" class="w-4 h-4 ${iconColor}"></i>
+                <h2 class="text-sm font-bold text-ink">${title}</h2>
+              </div>
+              <span class="text-[11px] font-medium text-slate-400">${subtitle}</span>
+            </div>
+            <div class="space-y-2.5">
+              ${list.map(renderMatchCard).join('')}
+            </div>
+          </section>
+        `;
+      };
+
+      const noResults = scored.length === 0 ? `
+        <div class="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-slate-300 space-y-2">
+          <i data-lucide="utensils" class="w-8 h-8 text-slate-300 mx-auto"></i>
+          <p class="text-sm font-bold text-slate-700">${state.cookUseSoonOnly ? 'No recipes use your expiring items yet' : 'No recipes saved yet'}</p>
+          <p class="text-xs text-slate-500">Tap the teal + button below to add your first recipe or scan a grocery receipt.</p>
+        </div>
+      ` : '';
+
+      return `
+        ${demoHint}
+        ${emptySupabaseBanner}
+        ${expiringBanner}
+        ${renderSection('Ready Now', `${readyNow.length} match${readyNow.length === 1 ? '' : 'es'}`, readyNow, 'check-circle-2', 'text-herb')}
+        ${renderSection('Missing 1–2 Things', 'Quick grocery stop', almostReady, 'sparkles', 'text-coastal')}
+        ${renderSection('Need More Ingredients', `${needMore.length} saved`, needMore, 'shopping-bag', 'text-slate-400')}
+        ${noResults}
+      `;
+    }
+
+    function toggleCookUseSoon() {
+      state.cookUseSoonOnly = !state.cookUseSoonOnly;
+      render();
+    }
+
+    // ---------- TAB 2: PANTRY ----------
+    function renderPantryTab() {
+      const searchLower = state.pantrySearch.trim().toLowerCase();
+      let items = state.pantryItems.filter(item => {
+        if (!state.pantryShowOut && item.status === 'out') return false;
+        if (state.pantryLocationFilter !== 'all' && item.location !== state.pantryLocationFilter) return false;
+        if (searchLower) {
+          const canon = getCanonical(item.canonical_ingredient_id);
+          const hay = `${item.raw_label || ''} ${canon ? canon.name : ''}`.toLowerCase();
+          if (!hay.includes(searchLower)) return false;
+        }
+        return true;
+      });
+
+      // Sort expiring soonest first
+      items.sort((a, b) => {
+        const da = daysUntil(a.expires_at);
+        const db = daysUntil(b.expires_at);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return da - db;
+      });
+
+      const locPills = ['all', ...LOCATIONS].map(loc => {
+        const active = state.pantryLocationFilter === loc;
+        return `<button onclick="setPantryLocation('${loc}')" class="px-3 py-1.5 rounded-full text-xs font-semibold capitalize shrink-0 transition ${active ? 'bg-terracotta text-white' : 'bg-white text-slate-600 border border-slate-200'}">
+          ${loc === 'all' ? 'All Spots' : loc}
+        </button>`;
+      }).join('');
+
+      const cards = items.map(item => {
+        const canon = getCanonical(item.canonical_ingredient_id);
+        const dLeft = daysUntil(item.expires_at);
+        let freshnessBadge = '';
+        if (item.status !== 'out' && dLeft !== null) {
+          if (dLeft < 0) freshnessBadge = `<span class="text-[11px] font-bold text-blush-dark">Expired ${Math.abs(dLeft)}d ago</span>`;
+          else if (dLeft === 0) freshnessBadge = `<span class="text-[11px] font-bold text-blush-dark">Use today!</span>`;
+          else if (dLeft <= 3) freshnessBadge = `<span class="text-[11px] font-bold text-coastal">Use in ${dLeft}d</span>`;
+          else if (dLeft <= 14) freshnessBadge = `<span class="text-[11px] font-medium text-slate-400">~${dLeft}d fresh</span>`;
+          else freshnessBadge = `<span class="text-[11px] font-medium text-slate-400">Long shelf life</span>`;
+        }
+
+        const pillCls = (st) => {
+          if (item.status !== st) return 'bg-slate-100 text-slate-500 hover:bg-slate-200';
+          if (st === 'in_stock') return 'bg-herb text-white shadow-sm';
+          if (st === 'low') return 'bg-coastal text-white shadow-sm';
+          return 'bg-blush-dark text-white shadow-sm';
+        };
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <h3 class="text-sm font-bold text-ink truncate">${escapeHtml(item.raw_label || (canon ? capitalize(canon.name) : 'Item'))}</h3>
+                </div>
+                <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                  <span class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-sand text-slate-600">${escapeHtml(item.location)}</span>
+                  ${canon ? `<span class="text-[11px] text-slate-400">· ${escapeHtml(canon.name)}</span>` : ''}
+                  ${freshnessBadge ? `<span class="text-slate-300">·</span> ${freshnessBadge}` : ''}
+                </div>
+              </div>
+              <button onclick="dbDeletePantryItem('${item.id}')" aria-label="Delete" class="p-1.5 text-slate-300 hover:text-blush-dark rounded-lg transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- 1-Tap Approximate Stock State Bar -->
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="dbUpdatePantryStatus('${item.id}', 'in_stock')" class="py-1.5 rounded-xl text-[11px] font-bold transition ${pillCls('in_stock')}">In Stock</button>
+              <button onclick="dbUpdatePantryStatus('${item.id}', 'low')" class="py-1.5 rounded-xl text-[11px] font-bold transition ${pillCls('low')}">Running Low</button>
+              <button onclick="dbUpdatePantryStatus('${item.id}', 'out')" class="py-1.5 rounded-xl text-[11px] font-bold transition ${pillCls('out')}">Out</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <!-- Quick Add Bar -->
+        <form onsubmit="handleQuickPantryAdd(event)" class="flex gap-2">
+          <input id="quick-pantry-input" type="text" placeholder="Quick log item (e.g. Oat milk, Limes)..." class="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-ink text-white text-xs font-bold active:scale-95 transition">Add</button>
+        </form>
+
+        <!-- Receipt Scan Shortcut -->
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="triggerReceiptCamera()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-terracotta/12 text-terracotta border border-terracotta/25 text-xs font-bold active:scale-95 transition">
+            <i data-lucide="camera" class="w-4 h-4"></i> Scan Receipt
+          </button>
+          <button onclick="openSmartTextModal()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#E6EFF6] text-[#35607F] border border-[#C2D7E8] text-xs font-bold active:scale-95 transition">
+            <i data-lucide="message-square-text" class="w-4 h-4 text-coastal"></i> Quick Text Log
+          </button>
+        </div>
+
+        <!-- Search & Location Filters -->
+        <div class="space-y-2.5">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" value="${escapeHtml(state.pantrySearch)}" oninput="setPantrySearch(this.value)" placeholder="Filter pantry..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:border-terracotta" />
+            </div>
+            <button onclick="toggleShowOut()" class="px-3 py-2 rounded-xl text-[11px] font-semibold border transition ${state.pantryShowOut ? 'bg-[#FAF0F2] border-[#E8C5CD] text-blush-dark' : 'bg-white border-slate-200 text-slate-500'}">
+              ${state.pantryShowOut ? 'Showing Out' : 'Show Out'}
+            </button>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${locPills}</div>
+        </div>
+
+        <!-- Inventory List -->
+        <div class="space-y-2.5">
+          ${cards || `
+            <div class="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-slate-300 space-y-1.5">
+              <i data-lucide="package-open" class="w-7 h-7 text-slate-300 mx-auto"></i>
+              <p class="text-sm font-bold text-slate-600">Nothing here yet</p>
+              <p class="text-xs text-slate-400">Type an item above or snap a grocery receipt to fill your pantry.</p>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function setPantryLocation(loc) { state.pantryLocationFilter = loc; render(); }
+    function setPantrySearch(val) { state.pantrySearch = val; render(); }
+    function toggleShowOut() { state.pantryShowOut = !state.pantryShowOut; render(); }
+
+    async function handleQuickPantryAdd(e) {
+      e.preventDefault();
+      const input = document.getElementById('quick-pantry-input');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      const parts = val.split(',').map(s => s.trim()).filter(Boolean);
+      for (const p of parts) {
+        await dbUpsertPantryItem({ rawLabel: capitalize(p), canonicalName: p });
+      }
+      render();
+      showToast(`Added ${parts.length > 1 ? parts.length + ' items' : '"' + capitalize(parts[0]) + '"'} to Pantry`, 'success');
+    }
+
+    // ---------- TAB 3: RECIPES ----------
+    function renderRecipesTab() {
+      const scored = computeRecipeScores();
+      const q = state.recipeSearch.trim().toLowerCase();
+
+      const filtered = scored.filter(s => {
+        if (state.recipeSourceFilter !== 'all' && s.recipe.source_type !== state.recipeSourceFilter) return false;
+        if (q) {
+          const ingText = s.allIngredients.map(i => i.raw_text).join(' ');
+          const hay = `${s.recipe.title} ${s.recipe.notes || ''} ${ingText}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const sources = ['all', 'tiktok', 'instagram', 'web', 'manual', 'email'];
+      const pills = sources.map(src => {
+        const active = state.recipeSourceFilter === src;
+        return `<button onclick="setRecipeSource('${src}')" class="px-3 py-1.5 rounded-full text-xs font-semibold capitalize shrink-0 transition ${active ? 'bg-terracotta text-white' : 'bg-white text-slate-600 border border-slate-200'}">
+          ${src === 'all' ? 'All Sources' : src}
+        </button>`;
+      }).join('');
+
+      const cards = filtered.map(s => {
+        const { recipe, matchPct, missingCount } = s;
+        const badge = sourceBadgeInfo(recipe.source_type);
+        const totalMin = (recipe.prep_minutes || 0) + (recipe.cook_minutes || 0);
+        return `
+          <div onclick="openRecipeDetail('${recipe.id}')" class="cursor-pointer bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm hover:border-terracotta/50 transition active:scale-[0.99]">
+            ${recipe.image_url ? `
+              <img src="${escapeHtml(recipe.image_url)}" alt="${escapeHtml(recipe.title)}" onerror="this.style.display='none'" class="w-full h-36 object-cover bg-slate-100" />
+            ` : ''}
+            <div class="p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badge.cls}">${badge.label}</span>
+                <span class="text-[11px] font-bold ${missingCount === 0 ? 'text-herb' : 'text-coastal'}">
+                  ${missingCount === 0 ? '100% In Stock' : `${matchPct}% Match`}
+                </span>
+              </div>
+              <h3 class="text-[15px] font-bold text-ink leading-snug">${escapeHtml(recipe.title)}</h3>
+              <div class="flex items-center gap-3 text-[11px] text-slate-500">
+                <span>${s.allIngredients.length} ingredients</span>
+                ${totalMin ? `<span>· ${totalMin} min</span>` : ''}
+                ${recipe.servings ? `<span>· ${recipe.servings} servings</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="flex gap-2">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" value="${escapeHtml(state.recipeSearch)}" oninput="setRecipeSearch(this.value)" placeholder="Search recipes or ingredients..." class="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-terracotta" />
+          </div>
+          <button onclick="openAddRecipeModal()" class="px-3.5 py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold flex items-center gap-1 active:scale-95 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> New
+          </button>
+        </div>
+
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${pills}</div>
+
+        <div class="space-y-2.5">
+          ${cards || `
+            <div class="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-slate-300 space-y-2">
+              <i data-lucide="book-open" class="w-7 h-7 text-slate-300 mx-auto"></i>
+              <p class="text-sm font-bold text-slate-600">No matching recipes</p>
+              <button onclick="openAddRecipeModal()" class="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-bold">
+                + Add Recipe
+              </button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function setRecipeSource(src) { state.recipeSourceFilter = src; render(); }
+    function setRecipeSearch(val) { state.recipeSearch = val; render(); }
+
+    // ---------- TAB 4: SHOPPING LIST ----------
+    function renderShopTab() {
+      const unchecked = state.shoppingList.filter(s => !s.is_checked);
+      const checked = state.shoppingList.filter(s => s.is_checked);
+
+      // Group unchecked by category
+      const grouped = {};
+      for (const item of unchecked) {
+        const cat = item.category || 'other';
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(item);
+      }
+
+      const categorySections = Object.keys(grouped).sort().map(cat => `
+        <div class="space-y-1.5">
+          <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">${escapeHtml(cat)}</h3>
+          <div class="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 overflow-hidden shadow-sm">
+            ${grouped[cat].map(item => `
+              <div class="flex items-center justify-between gap-3 px-3.5 py-3">
+                <button onclick="dbToggleShoppingItem('${item.id}')" class="flex items-center gap-3 flex-1 text-left">
+                  <div class="w-5 h-5 rounded-md border-2 border-slate-300 flex items-center justify-center shrink-0"></div>
+                  <span class="text-sm font-medium text-ink">${escapeHtml(item.label)}</span>
+                </button>
+                <button onclick="dbDeleteShoppingItem('${item.id}')" class="p-1 text-slate-300 hover:text-blush-dark">
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      const checkedSection = checked.length > 0 ? `
+        <div class="space-y-2.5 pt-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">In Cart (${checked.length})</h3>
+            <button onclick="dbMoveCheckedToPantry()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-herb text-white text-xs font-bold shadow-sm active:scale-95 transition">
+              <i data-lucide="arrow-right-circle" class="w-3.5 h-3.5"></i> Move to Pantry
+            </button>
+          </div>
+          <div class="bg-slate-200/60 rounded-2xl border border-slate-300/60 divide-y divide-slate-200/80 overflow-hidden">
+            ${checked.map(item => `
+              <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <button onclick="dbToggleShoppingItem('${item.id}')" class="flex items-center gap-3 flex-1 text-left">
+                  <div class="w-5 h-5 rounded-md bg-herb border-2 border-herb text-white flex items-center justify-center shrink-0">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                  </div>
+                  <span class="text-sm text-slate-400 line-through">${escapeHtml(item.label)}</span>
+                </button>
+                <button onclick="dbDeleteShoppingItem('${item.id}')" class="p-1 text-slate-400 hover:text-blush-dark">
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <form onsubmit="handleQuickShopAdd(event)" class="flex gap-2">
+          <input id="quick-shop-input" type="text" placeholder="Add to grocery list (e.g. Oat milk, Limes)..." class="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold active:scale-95 transition">Add</button>
+        </form>
+
+        ${categorySections}
+        ${checkedSection}
+
+        ${state.shoppingList.length === 0 ? `
+          <div class="text-center py-12 px-4 bg-white rounded-2xl border border-dashed border-slate-300 space-y-1.5">
+            <i data-lucide="shopping-basket" class="w-8 h-8 text-slate-300 mx-auto"></i>
+            <p class="text-sm font-bold text-slate-600">Your grocery list is empty!</p>
+            <p class="text-xs text-slate-400">Add items above, or tap "+ Add" on any recipe you're missing ingredients for.</p>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    async function handleQuickShopAdd(e) {
+      e.preventDefault();
+      const input = document.getElementById('quick-shop-input');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      const items = val.split(',').map(s => s.trim()).filter(Boolean);
+      for (const label of items) {
+        await dbAddShoppingItem({ label: capitalize(label), silent: items.length > 1 });
+      }
+      if (items.length > 1) showToast(`Added ${items.length} items to Shop`, 'success');
+    }
+
+    // =========================================================
+    // 10. MODALS (DETAIL, COOKED THIS, QUICK ADD, RECEIPT, SETTINGS)
+    // =========================================================
+    function showModal(html) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `
+        <div onclick="closeModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs animate-fade-in"></div>
+        <div class="fixed inset-x-0 bottom-0 max-w-md mx-auto z-10 max-h-[92dvh] flex flex-col">
+          <div class="bg-cream rounded-t-3xl shadow-2xl border-t border-slate-300 overflow-hidden flex flex-col max-h-[92dvh] animate-slide-up">
+            ${html}
+          </div>
+        </div>
+      `;
+      root.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+
+    // ---------- RECIPE DETAIL + COOK MODE ----------
+    function openRecipeDetail(recipeId) {
+      const scored = computeRecipeScores().find(s => s.recipe.id === recipeId);
+      if (!scored) return;
+      const { recipe, allIngredients, missing } = scored;
+      const badge = sourceBadgeInfo(recipe.source_type);
+      const steps = Array.isArray(recipe.instructions) ? recipe.instructions : [];
+      if (!state.checkedSteps[recipe.id]) state.checkedSteps[recipe.id] = new Set();
+
+      const ingRows = allIngredients.map(ri => {
+        const canon = getCanonical(ri.canonical_ingredient_id);
+        const pantry = canon ? getPantryByCanonical(canon.id) : null;
+        const isStaple = canon?.is_staple;
+        const inStock = isStaple || (pantry && (pantry.status === 'in_stock' || pantry.status === 'low'));
+
+        let iconHtml = `<i data-lucide="circle-x" class="w-4 h-4 text-blush-dark shrink-0"></i>`;
+        let actionHtml = canon ? `<button onclick="dbAddShoppingItem({ label: '${escapeHtml(capitalize(canon.name))}', canonicalId: '${canon.id}', category: '${escapeHtml(canon.category)}', addedFromRecipeId: '${recipe.id}' })" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#E6EFF6] text-[#2C5573] hover:bg-[#D5E6F2] shrink-0">+ Shop</button>` : '';
+
+        if (isStaple) {
+          iconHtml = `<i data-lucide="check-circle-2" class="w-4 h-4 text-slate-400 shrink-0"></i>`;
+          actionHtml = `<span class="text-[10px] font-semibold text-slate-400">Staple</span>`;
+        } else if (inStock) {
+          iconHtml = `<i data-lucide="check-circle-2" class="w-4 h-4 ${pantry.status === 'low' ? 'text-coastal' : 'text-herb'} shrink-0"></i>`;
+          actionHtml = `<span class="text-[10px] font-semibold ${pantry.status === 'low' ? 'text-coastal' : 'text-herb'}">${pantry.status === 'low' ? 'Low' : 'In Stock'}</span>`;
+        }
+
+        return `
+          <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${iconHtml}
+              <span class="text-sm text-ink ${ri.is_optional ? 'italic text-slate-500' : ''}">${escapeHtml(ri.raw_text)}</span>
+            </div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join('');
+
+      const stepRows = steps.map((step, idx) => {
+        const done = state.checkedSteps[recipe.id].has(idx);
+        return `
+          <div onclick="toggleRecipeStep('${recipe.id}', ${idx})" class="cursor-pointer flex gap-3 p-3 rounded-xl border transition ${done ? 'bg-slate-200/60 border-slate-200 opacity-60' : 'bg-white border-slate-200/90'}">
+            <div class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${done ? 'bg-herb text-white' : 'bg-terracotta/12 text-terracotta'}">
+              ${done ? '✓' : idx + 1}
+            </div>
+            <p class="text-sm leading-relaxed text-ink ${done ? 'line-through' : ''}">${escapeHtml(step)}</p>
+          </div>
+        `;
+      }).join('');
+
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badge.cls}">${badge.label}</span>
+            <button id="wake-lock-btn" onclick="toggleWakeLock()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${state.wakeLockActive ? 'bg-herb text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'}">
+              <i data-lucide="sun" class="w-3.5 h-3.5"></i> ${state.wakeLockActive ? 'Screen Awake' : 'Keep Awake'}
+            </button>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <div class="overflow-y-auto px-5 py-4 space-y-5">
+          ${recipe.image_url ? `
+            <div class="relative rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-100">
+              <img src="${escapeHtml(recipe.image_url)}" alt="${escapeHtml(recipe.title)}" onerror="this.parentElement.style.display='none'" class="w-full h-44 object-cover" />
+              <button onclick="triggerRecipePhotoUpdate('${recipe.id}')" class="absolute bottom-2.5 right-2.5 px-2.5 py-1.5 rounded-xl bg-ink/75 backdrop-blur-xs text-white text-[11px] font-bold flex items-center gap-1 active:scale-95 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Change Photo
+              </button>
+            </div>
+          ` : `
+            <button onclick="triggerRecipePhotoUpdate('${recipe.id}')" class="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 bg-white/80 text-slate-500 hover:border-terracotta hover:text-terracotta text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="image-plus" class="w-4 h-4"></i> Add Dish Photo (Supabase Storage)
+            </button>
+          `}
+
+          <div>
+            <h2 class="text-xl font-extrabold text-ink leading-tight">${escapeHtml(recipe.title)}</h2>
+            <div class="flex items-center gap-3 mt-1.5 text-xs text-slate-500 font-medium flex-wrap">
+              ${recipe.prep_minutes ? `<span>Prep ${recipe.prep_minutes}m</span>` : ''}
+              ${recipe.cook_minutes ? `<span>Cook ${recipe.cook_minutes}m</span>` : ''}
+              ${recipe.servings ? `<span>${recipe.servings} servings</span>` : ''}
+              ${recipe.source_url ? `<a href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noopener" class="text-terracotta underline">Open Source ↗</a>` : ''}
+            </div>
+            ${recipe.notes ? `<p class="mt-2.5 text-xs bg-sand/80 text-slate-700 p-3 rounded-xl leading-relaxed">${escapeHtml(recipe.notes)}</p>` : ''}
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Ingredients</h3>
+              ${missing.length > 0 ? `<button onclick="addMissingToShop('${recipe.id}')" class="text-xs font-bold text-terracotta">+ Add all ${missing.length} missing</button>` : ''}
+            </div>
+            <div class="bg-white rounded-2xl px-3.5 py-1 border border-slate-200/90">
+              ${ingRows || '<p class="text-xs text-slate-400 py-3">No ingredients listed.</p>'}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Steps (tap to check off)</h3>
+            <div class="space-y-2">
+              ${stepRows || '<p class="text-xs text-slate-400">No steps listed yet.</p>'}
+            </div>
+          </div>
+
+          <div class="pt-2 pb-4 flex items-center justify-between gap-2">
+            <button onclick="dbDeleteRecipe('${recipe.id}')" class="px-3.5 py-3 rounded-xl bg-slate-200/80 text-blush-dark text-xs font-bold">
+              Delete
+            </button>
+            <button onclick="openCookedThisModal('${recipe.id}')" class="flex-1 py-3.5 px-4 rounded-xl bg-herb hover:bg-[#3C5847] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 active:scale-95 transition">
+              <i data-lucide="utensils-crossed" class="w-4 h-4"></i> I Cooked This!
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function toggleRecipeStep(recipeId, idx) {
+      if (!state.checkedSteps[recipeId]) state.checkedSteps[recipeId] = new Set();
+      if (state.checkedSteps[recipeId].has(idx)) state.checkedSteps[recipeId].delete(idx);
+      else state.checkedSteps[recipeId].add(idx);
+      openRecipeDetail(recipeId);
+    }
+
+    function triggerRecipePhotoUpdate(recipeId) {
+      if (state.mode !== 'supabase') {
+        showToast('Connect to Supabase to upload dish photos to Storage!', 'info');
+        return;
+      }
+      photoUpdateTargetRecipeId = recipeId;
+      document.getElementById('recipe-photo-update-input').click();
+    }
+
+    async function handleRecipePhotoUpdateSelected(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file || !photoUpdateTargetRecipeId) return;
+      const targetId = photoUpdateTargetRecipeId;
+      photoUpdateTargetRecipeId = null;
+
+      showToast('Uploading dish photo to Supabase Storage...', 'info');
+      try {
+        const publicUrl = await uploadPhotoToStorage(file, 'recipes');
+        if (publicUrl) {
+          await dbUpdateRecipeImage(targetId, publicUrl);
+          openRecipeDetail(targetId);
+          showToast('Dish photo saved!', 'success');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // ---------- "I COOKED THIS!" QUICK DEPLETION SHEET ----------
+    let depletionDraft = {};
+
+    function openCookedThisModal(recipeId) {
+      const scored = computeRecipeScores().find(s => s.recipe.id === recipeId);
+      if (!scored) return;
+
+      depletionDraft = {};
+      const items = scored.matched.map(m => {
+        depletionDraft[m.pantryItem.id] = {
+          pantryId: m.pantryItem.id,
+          canon: m.canon,
+          action: 'keep', // 'keep' | 'low' | 'out'
+        };
+        return m;
+      });
+
+      const rows = items.map(m => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/90 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-ink">${escapeHtml(capitalize(m.canon.name))}</span>
+            <span class="text-[11px] text-slate-400">Currently ${m.pantryItem.status.replace('_', ' ')}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="setDepletion('${m.pantryItem.id}', 'keep', this)" data-pid="${m.pantryItem.id}" data-act="keep" class="dep-btn py-2 rounded-xl text-[11px] font-bold bg-herb text-white transition">Still Good</button>
+            <button type="button" onclick="setDepletion('${m.pantryItem.id}', 'low', this)" data-pid="${m.pantryItem.id}" data-act="low" class="dep-btn py-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition">Running Low</button>
+            <button type="button" onclick="setDepletion('${m.pantryItem.id}', 'out', this)" data-pid="${m.pantryItem.id}" data-act="out" class="dep-btn py-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition">All Gone</button>
+          </div>
+        </div>
+      `).join('');
+
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Nice work, Chef!</h2>
+            <p class="text-xs text-slate-500">Tap anything running low or all gone to auto-add to Shop.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="overflow-y-auto px-5 py-4 space-y-3">
+          ${rows || '<p class="text-sm text-slate-500 text-center py-6">No tracked pantry items to deplete for this recipe.</p>'}
+          <button onclick="applyDepletion()" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition mt-2">
+            Update My Kitchen
+          </button>
+        </div>
+      `);
+    }
+
+    function setDepletion(pantryId, action) {
+      if (!depletionDraft[pantryId]) return;
+      depletionDraft[pantryId].action = action;
+      document.querySelectorAll(`.dep-btn[data-pid="${pantryId}"]`).forEach(btn => {
+        const act = btn.getAttribute('data-act');
+        if (act === action) {
+          btn.className = `dep-btn py-2 rounded-xl text-[11px] font-bold text-white transition ${act === 'keep' ? 'bg-herb' : act === 'low' ? 'bg-coastal' : 'bg-blush-dark'}`;
+        } else {
+          btn.className = 'dep-btn py-2 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-600 transition';
+        }
+      });
+    }
+
+    async function applyDepletion() {
+      let updatedCount = 0;
+      for (const entry of Object.values(depletionDraft)) {
+        if (entry.action === 'low' || entry.action === 'out') {
+          await dbUpdatePantryStatus(entry.pantryId, entry.action);
+          await dbAddShoppingItem({
+            label: capitalize(entry.canon.name),
+            canonicalId: entry.canon.id,
+            category: entry.canon.category,
+            silent: true,
+          });
+          updatedCount++;
+        }
+      }
+      closeModal();
+      render();
+      showToast(updatedCount > 0 ? `Updated ${updatedCount} item(s) & added to Shop!` : 'Pantry looks all set!', 'success');
+    }
+
+    // ---------- FLOATING "+" QUICK ACTION SHEET ----------
+    function openQuickActionModal() {
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-ink">Quick Add to Kitchen</h2>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="p-4 grid grid-cols-2 gap-3 pb-7">
+          <button onclick="closeModal(); triggerReceiptCamera();" class="flex flex-col items-start gap-2 p-4 rounded-2xl bg-white border border-slate-200 hover:border-terracotta text-left active:scale-95 transition shadow-sm">
+            <div class="w-10 h-10 rounded-xl bg-terracotta/12 text-terracotta flex items-center justify-center">
+              <i data-lucide="camera" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-bold text-ink">Scan Receipt</p>
+              <p class="text-[11px] text-slate-500">Camera or fridge photo</p>
+            </div>
+          </button>
+
+          <button onclick="openAddRecipeModal()" class="flex flex-col items-start gap-2 p-4 rounded-2xl bg-white border border-slate-200 hover:border-blush text-left active:scale-95 transition shadow-sm">
+            <div class="w-10 h-10 rounded-xl bg-[#F9EBEE] text-blush-dark flex items-center justify-center">
+              <i data-lucide="link" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-bold text-ink">Add Recipe</p>
+              <p class="text-[11px] text-slate-500">TikTok, IG, web, or own</p>
+            </div>
+          </button>
+
+          <button onclick="openSmartTextModal()" class="flex flex-col items-start gap-2 p-4 rounded-2xl bg-white border border-slate-200 hover:border-herb text-left active:scale-95 transition shadow-sm">
+            <div class="w-10 h-10 rounded-xl bg-[#E6F0EA] text-herb flex items-center justify-center">
+              <i data-lucide="message-square-text" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-bold text-ink">Quick Text / Email</p>
+              <p class="text-[11px] text-slate-500">"Out of milk, grab limes"</p>
+            </div>
+          </button>
+
+          <button onclick="openManualPantryModal()" class="flex flex-col items-start gap-2 p-4 rounded-2xl bg-white border border-slate-200 hover:border-coastal text-left active:scale-95 transition shadow-sm">
+            <div class="w-10 h-10 rounded-xl bg-[#E6EFF6] text-coastal flex items-center justify-center">
+              <i data-lucide="package-plus" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-bold text-ink">Log Grocery Item</p>
+              <p class="text-[11px] text-slate-500">Set spot & shelf life</p>
+            </div>
+          </button>
+        </div>
+      `);
+    }
+
+    function triggerReceiptCamera() {
+      document.getElementById('receipt-file-input').click();
+    }
+
+    function openReceiptScanningModal() {
+      showModal(`
+        <div class="p-8 text-center space-y-3">
+          <div class="w-12 h-12 rounded-2xl bg-terracotta/12 text-terracotta flex items-center justify-center mx-auto animate-pulse">
+            <i data-lucide="scan-line" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-bold text-ink">Reading your receipt...</h3>
+          <p class="text-xs text-slate-500">Extracting food items and estimating shelf life.</p>
+        </div>
+      `);
+    }
+
+    function openReceiptReviewModal(isDemoSample) {
+      const rows = state.pendingReceiptItems.map((item, idx) => `
+        <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+          <div class="flex items-center gap-3 min-w-0">
+            <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="state.pendingReceiptItems[${idx}].selected = this.checked" class="w-5 h-5 accent-terracotta rounded" />
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-ink truncate">${escapeHtml(item.raw_label)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(item.canonical_name)} · ${escapeHtml(item.location)} · ~${item.estimated_shelf_life_days}d fresh</p>
+            </div>
+          </div>
+        </label>
+      `).join('');
+
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Review Scanned Items</h2>
+            <p class="text-xs text-slate-500">Uncheck anything you don't want logged.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="overflow-y-auto px-5 py-4 space-y-3">
+          ${isDemoSample ? `
+            <div class="bg-[#E6EFF6] border border-[#C2D7E8] rounded-xl p-3 text-[11px] text-[#2C5573] leading-relaxed">
+              <strong>Demo Scan Preview:</strong> Add a free Gemini API Key in Settings to read your real receipt photos automatically! You can still test confirming these sample items below.
+            </div>
+          ` : ''}
+          ${state.pendingReceiptArchiveUrl ? `
+            <div class="bg-[#E6F0EA] border border-[#BED5C7] rounded-xl px-3 py-2 text-[11px] text-[#355442] flex items-center gap-1.5">
+              <i data-lucide="cloud-check" class="w-3.5 h-3.5 shrink-0"></i>
+              Receipt photo backed up to Supabase Storage.
+            </div>
+          ` : ''}
+          <div class="space-y-2">${rows}</div>
+          <button onclick="confirmReceiptItems()" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+            Confirm & Add to Pantry
+          </button>
+        </div>
+      `);
+    }
+
+    async function confirmReceiptItems() {
+      const selected = state.pendingReceiptItems.filter(i => i.selected);
+      for (const it of selected) {
+        await dbUpsertPantryItem({
+          rawLabel: it.raw_label,
+          canonicalName: it.canonical_name,
+          category: it.category || 'other',
+          location: it.location || 'fridge',
+          shelfLifeDays: it.estimated_shelf_life_days || 7,
+          purchasedAt: todayISO(),
+        });
+      }
+      state.pendingReceiptItems = [];
+      closeModal();
+      switchTab('pantry');
+      showToast(`Added ${selected.length} receipt item(s) to Pantry!`, 'success');
+    }
+
+    // ---------- QUICK TEXT / EMAIL INTAKE SIMULATOR ----------
+    function openSmartTextModal() {
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Quick Text / Email Intake</h2>
+            <p class="text-xs text-slate-500">Type naturally like you're texting your kitchen.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <form onsubmit="handleSmartTextSubmit(event)" class="p-5 space-y-3">
+          <textarea id="smart-text-input" rows="3" required placeholder='Examples:\n• "Out of oat milk, grab limes and cilantro"\n• "Bought chicken thighs, avocados, and sourdough"' class="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:border-terracotta"></textarea>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="document.getElementById('smart-text-input').value='Out of scallions, grab heavy cream and limes'" class="text-[11px] bg-sand px-2.5 py-1 rounded-full text-slate-700 font-medium">Try: "Out of scallions..."</button>
+            <button type="button" onclick="document.getElementById('smart-text-input').value='Bought corn tortillas, cilantro, and cheddar cheese'" class="text-[11px] bg-sand px-2.5 py-1 rounded-full text-slate-700 font-medium">Try: "Bought tortillas..."</button>
+          </div>
+          <button id="smart-text-btn" type="submit" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+            Send to Kitchen
+          </button>
+        </form>
+      `);
+    }
+
+    async function handleSmartTextSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('smart-text-input');
+      const btn = document.getElementById('smart-text-btn');
+      btn.disabled = true;
+      btn.textContent = 'Processing...';
+      try {
+        const msg = await runSmartTextIntake(input.value);
+        closeModal();
+        showToast(msg, 'success');
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Send to Kitchen';
+        showToast(err.message, 'error');
+      }
+    }
+
+    // ---------- MANUAL PANTRY ITEM MODAL ----------
+    function openManualPantryModal() {
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-ink">Log Grocery Item</h2>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <form onsubmit="handleManualPantrySubmit(event)" class="p-5 space-y-3.5 overflow-y-auto">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Item Name</label>
+            <input id="mp-name" required placeholder="e.g. Trader Joe's Chicken Thighs" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Category</label>
+              <select id="mp-cat" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm capitalize">
+                ${CATEGORIES.map(c => `<option value="${c}">${capitalize(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Storage Spot</label>
+              <select id="mp-loc" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm capitalize">
+                ${LOCATIONS.map(l => `<option value="${l}">${capitalize(l)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Purchased Date</label>
+              <input id="mp-date" type="date" value="${todayISO()}" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Est. Shelf Life (days)</label>
+              <input id="mp-days" type="number" min="1" placeholder="Auto" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+            Save to Pantry
+          </button>
+        </form>
+      `);
+    }
+
+    async function handleManualPantrySubmit(e) {
+      e.preventDefault();
+      const rawLabel = document.getElementById('mp-name').value.trim();
+      const category = document.getElementById('mp-cat').value;
+      const location = document.getElementById('mp-loc').value;
+      const purchasedAt = document.getElementById('mp-date').value || todayISO();
+      const shelfLifeDays = document.getElementById('mp-days').value ? Number(document.getElementById('mp-days').value) : null;
+
+      await dbUpsertPantryItem({ rawLabel, canonicalName: rawLabel, category, location, purchasedAt, shelfLifeDays });
+      closeModal();
+      switchTab('pantry');
+      showToast(`Logged "${rawLabel}"!`, 'success');
+    }
+
+    // ---------- ADD / IMPORT RECIPE MODAL ----------
+    function openAddRecipeModal() {
+      pendingRecipePhotoFile = null;
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Add a Recipe</h2>
+            <p class="text-xs text-slate-500">Save from TikTok, Instagram, websites, or your own notes.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <div class="overflow-y-auto p-5 space-y-4">
+          <!-- Optional AI Paste-to-Fill Box (Coastal Blue) -->
+          <div class="bg-[#E6EFF6] border border-[#C2D7E8] rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[#2C5573] flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Magic Paste (TikTok/IG Caption or Blog Text)
+              </span>
+            </div>
+            <textarea id="ai-recipe-paste" rows="2" placeholder="Paste messy recipe text or caption here, then tap Auto-Fill..." class="w-full bg-white border border-[#C2D7E8] rounded-xl p-2.5 text-xs focus:outline-none focus:border-coastal"></textarea>
+            <button type="button" id="ai-autofill-btn" onclick="autoFillRecipeWithAI()" class="w-full py-2 rounded-xl bg-coastal hover:bg-[#3A6482] text-white text-xs font-bold active:scale-95 transition">
+              Auto-Fill Form Below
+            </button>
+          </div>
+
+          <form onsubmit="handleSaveRecipeSubmit(event)" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Recipe Title *</label>
+              <input id="rec-title" required placeholder="e.g. Spicy Vodka Pasta" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+            </div>
+
+            <!-- Dish Photo Upload (Supabase Storage) -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Dish Photo (Optional)</label>
+              <label class="cursor-pointer flex items-center justify-between gap-2 bg-white border border-dashed border-slate-300 hover:border-terracotta rounded-xl px-3.5 py-2.5 text-xs text-slate-600 transition">
+                <span id="rec-photo-label" class="flex items-center gap-2 truncate">
+                  <i data-lucide="image-plus" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                  Tap to pick or snap a dish photo
+                </span>
+                <input id="rec-photo-input" type="file" accept="image/*" class="hidden" onchange="handleNewRecipePhotoChange(event)" />
+                <span class="text-[11px] font-bold text-terracotta shrink-0">Choose</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Source</label>
+                <select id="rec-source" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm">
+                  <option value="tiktok">TikTok</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="web">Website / Blog</option>
+                  <option value="manual" selected>My Own Recipe</option>
+                  <option value="email">Email</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Link (optional)</label>
+                <input id="rec-url" type="url" placeholder="https://..." class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Prep (min)</label>
+                <input id="rec-prep" type="number" min="0" placeholder="10" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Cook (min)</label>
+                <input id="rec-cook" type="number" min="0" placeholder="20" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Servings</label>
+                <input id="rec-serv" type="number" min="1" placeholder="2" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Ingredients (one per line) *</label>
+              <textarea id="rec-ingredients" rows="4" required placeholder="1 lb chicken thighs\n3 cloves garlic, minced\n2 tbsp soy sauce" class="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:border-terracotta"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Steps (one per line)</label>
+              <textarea id="rec-steps" rows="4" placeholder="Season chicken with salt.\nSear 6 minutes until golden.\nToss with sauce and serve." class="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:border-terracotta"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Notes</label>
+              <input id="rec-notes" placeholder="e.g. Kids loved this, add extra chili flakes" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm" />
+            </div>
+
+            <button id="rec-save-btn" type="submit" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+              Save Recipe
+            </button>
+          </form>
+        </div>
+      `);
+    }
+
+    function handleNewRecipePhotoChange(event) {
+      const file = event.target.files?.[0];
+      pendingRecipePhotoFile = file || null;
+      const lbl = document.getElementById('rec-photo-label');
+      if (lbl) {
+        lbl.innerHTML = file
+          ? `<i data-lucide="check-circle-2" class="w-4 h-4 text-herb shrink-0"></i> ${escapeHtml(file.name)}`
+          : `<i data-lucide="image-plus" class="w-4 h-4 text-slate-400 shrink-0"></i> Tap to pick or snap a dish photo`;
+        lucide.createIcons();
+      }
+    }
+
+    let aiExtractedIngredientsCache = null;
+
+    async function autoFillRecipeWithAI() {
+      const raw = document.getElementById('ai-recipe-paste').value.trim();
+      if (!raw) {
+        showToast('Paste a recipe caption or text first!', 'info');
+        return;
+      }
+      const btn = document.getElementById('ai-autofill-btn');
+      btn.disabled = true;
+      btn.textContent = 'Extracting...';
+
+      const existingCanonical = state.canonicalIngredients.map(c => c.name).join(', ');
+      const prompt = `Extract a clean structured recipe from the pasted text/caption.
+Match each ingredient's canonical_name to this list when appropriate: [${existingCanonical}].
+Return strictly JSON:
+{
+  "title": "Recipe Name",
+  "source_type": "tiktok" | "instagram" | "web" | "manual",
+  "prep_minutes": 10,
+  "cook_minutes": 20,
+  "servings": 2,
+  "ingredients": [{ "raw_text": "2 lbs chicken thighs", "canonical_name": "chicken thigh", "category": "meat" }],
+  "instructions": ["Step 1", "Step 2"],
+  "notes": "optional short tip"
+}`;
+
+      try {
+        const res = await callGeminiJSON([{ text: raw }], prompt);
+        document.getElementById('rec-title').value = res.title || '';
+        if (res.source_type) document.getElementById('rec-source').value = res.source_type;
+        if (res.prep_minutes) document.getElementById('rec-prep').value = res.prep_minutes;
+        if (res.cook_minutes) document.getElementById('rec-cook').value = res.cook_minutes;
+        if (res.servings) document.getElementById('rec-serv').value = res.servings;
+        if (res.notes) document.getElementById('rec-notes').value = res.notes;
+        if (Array.isArray(res.ingredients)) {
+          aiExtractedIngredientsCache = res.ingredients;
+          document.getElementById('rec-ingredients').value = res.ingredients.map(i => i.raw_text).join('\n');
+        }
+        if (Array.isArray(res.instructions)) {
+          document.getElementById('rec-steps').value = res.instructions.join('\n');
+        }
+        showToast('Auto-filled! Review and tap Save Recipe.', 'success');
+      } catch (err) {
+        if (err.message === 'NO_GEMINI_KEY') {
+          showToast('Add a free Gemini API Key in Settings to use Magic Paste!', 'info');
+        } else {
+          showToast(err.message, 'error');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Auto-Fill Form Below';
+      }
+    }
+
+    function guessCanonicalFromLine(line) {
+      // Strips leading quantities/units like "2 tbsp chopped garlic" -> "garlic"
+      let s = line.toLowerCase()
+        .replace(/\(.*?\)/g, '')
+        .replace(/^[\d\s\/.,½¼¾⅓⅔-]+/, '')
+        .replace(/\b(cups?|tbsp|tablespoons?|tsp|teaspoons?|lbs?|pounds?|oz|ounces?|cans?|cloves?|pint|pints|handfuls?|stalks?|bunch|bag|large|small|medium|fresh|organic|boneless|skinless|chopped|diced|minced|sliced|grated|cooked|drained)\b/g, '')
+        .split(',')[0]
+        .trim();
+      return normalizeCanonical(s || line);
+    }
+
+    async function handleSaveRecipeSubmit(e) {
+      e.preventDefault();
+      const saveBtn = document.getElementById('rec-save-btn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+      }
+
+      const title = document.getElementById('rec-title').value;
+      const sourceType = document.getElementById('rec-source').value;
+      const sourceUrl = document.getElementById('rec-url').value;
+      const prepMinutes = document.getElementById('rec-prep').value;
+      const cookMinutes = document.getElementById('rec-cook').value;
+      const servings = document.getElementById('rec-serv').value;
+      const notes = document.getElementById('rec-notes').value;
+
+      const rawIngLines = document.getElementById('rec-ingredients').value.split('\n').map(l => l.trim()).filter(Boolean);
+      const stepLines = document.getElementById('rec-steps').value.split('\n').map(l => l.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+
+      const ingredients = rawIngLines.map(line => {
+        const cached = aiExtractedIngredientsCache?.find(c => c.raw_text === line);
+        return {
+          raw_text: line,
+          canonical_name: cached ? cached.canonical_name : guessCanonicalFromLine(line),
+          category: cached ? cached.category : 'other',
+        };
+      });
+      aiExtractedIngredientsCache = null;
+
+      try {
+        let imageUrl = null;
+        if (pendingRecipePhotoFile && state.mode === 'supabase') {
+          try {
+            imageUrl = await uploadPhotoToStorage(pendingRecipePhotoFile, 'recipes');
+          } catch (uploadErr) {
+            showToast(uploadErr.message, 'info');
+          }
+        }
+        pendingRecipePhotoFile = null;
+
+        await dbCreateRecipe({ title, sourceType, sourceUrl, imageUrl, prepMinutes, cookMinutes, servings, notes, instructions: stepLines, ingredients });
+        closeModal();
+        switchTab('cook');
+        showToast(`Saved "${title}"!`, 'success');
+      } catch (err) {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Recipe';
+        }
+        showToast('Could not save recipe: ' + err.message, 'error');
+      }
+    }
+
+    // ---------- SUPABASE AUTH MODAL (SIGN IN / SIGN UP / MAGIC LINK) ----------
+    let authModalMode = 'signin'; // 'signin' | 'signup' | 'magic'
+
+    function openAuthModal() {
+      if (state.mode !== 'supabase' || !sbClient) {
+        showToast('Connect to Supabase first to use Household Auth.', 'info');
+        openSettingsModal();
+        return;
+      }
+
+      if (state.user) {
+        showModal(`
+          <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-extrabold text-ink">Household Account</h2>
+              <p class="text-xs text-slate-500">Signed in via Supabase Auth</p>
+            </div>
+            <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <div class="p-5 space-y-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 flex items-center gap-3">
+              <div class="w-11 h-11 rounded-full bg-herb text-white font-bold text-lg flex items-center justify-center shrink-0">
+                ${escapeHtml((state.user.email || 'U').charAt(0).toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-ink truncate">${escapeHtml(state.user.email || 'Signed-in User')}</p>
+                <p class="text-[11px] text-slate-500 truncate">Kitchen: ${escapeHtml(state.householdName)}</p>
+              </div>
+            </div>
+            <button onclick="handleAuthSignOut()" class="w-full py-3 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-blush-dark text-xs font-bold transition">
+              Sign Out
+            </button>
+          </div>
+        `);
+        return;
+      }
+
+      const tabBtn = (mode, label) => `
+        <button type="button" onclick="authModalMode='${mode}'; openAuthModal();" class="flex-1 py-2 rounded-xl text-xs font-bold transition ${authModalMode === mode ? 'bg-terracotta text-white shadow-xs' : 'text-slate-500 hover:text-ink'}">
+          ${label}
+        </button>
+      `;
+
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Kitchen Account</h2>
+            <p class="text-xs text-slate-500">Sign in to keep your kitchen private & synced.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <form onsubmit="handleAuthSubmit(event)" class="p-5 space-y-4">
+          <div class="flex gap-1 bg-slate-200/70 p-1 rounded-2xl">
+            ${tabBtn('signin', 'Sign In')}
+            ${tabBtn('signup', 'Create Account')}
+            ${tabBtn('magic', 'Magic Link')}
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Email Address</label>
+            <input id="auth-email" type="email" required placeholder="you@example.com" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+          </div>
+
+          ${authModalMode !== 'magic' ? `
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Password</label>
+              <input id="auth-password" type="password" required minlength="6" placeholder="At least 6 characters" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-terracotta" />
+            </div>
+          ` : `
+            <p class="text-xs text-slate-500 leading-relaxed">
+              We'll email you a 1-click sign-in link—no password needed.
+            </p>
+          `}
+
+          <div id="auth-msg-box" class="hidden text-xs rounded-xl p-3 leading-relaxed"></div>
+
+          <button id="auth-submit-btn" type="submit" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+            ${authModalMode === 'signin' ? 'Sign In' : authModalMode === 'signup' ? 'Create Account' : 'Send Magic Link'}
+          </button>
+        </form>
+      `);
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password')?.value || '';
+      const msgBox = document.getElementById('auth-msg-box');
+      const btn = document.getElementById('auth-submit-btn');
+
+      msgBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Working...';
+
+      try {
+        if (authModalMode === 'signin') {
+          const { error } = await sbClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          closeModal();
+          showToast('Signed in!', 'success');
+        } else if (authModalMode === 'signup') {
+          const { data, error } = await sbClient.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data.session) {
+            closeModal();
+            showToast('Account created & signed in!', 'success');
+          } else {
+            msgBox.className = 'bg-[#E6F0EA] border border-[#BED5C7] text-[#2A4234] text-xs rounded-xl p-3 leading-relaxed';
+            msgBox.textContent = 'Check your email inbox to confirm your account, then sign in!';
+            msgBox.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = 'Create Account';
+          }
+        } else {
+          const { error } = await sbClient.auth.signInWithOtp({ email });
+          if (error) throw error;
+          msgBox.className = 'bg-[#E6F0EA] border border-[#BED5C7] text-[#2A4234] text-xs rounded-xl p-3 leading-relaxed';
+          msgBox.textContent = 'Magic link sent! Check your email to finish signing in.';
+          msgBox.classList.remove('hidden');
+          btn.disabled = false;
+          btn.textContent = 'Send Magic Link';
+        }
+      } catch (err) {
+        msgBox.className = 'bg-[#FAF0F2] border border-[#E8C5CD] text-blush-dark text-xs rounded-xl p-3 leading-relaxed';
+        msgBox.textContent = err.message;
+        msgBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = authModalMode === 'signin' ? 'Sign In' : authModalMode === 'signup' ? 'Create Account' : 'Send Magic Link';
+      }
+    }
+
+    async function handleAuthSignOut() {
+      if (!sbClient) return;
+      await sbClient.auth.signOut();
+      state.user = null;
+      closeModal();
+      updateHeaderStatus();
+      showToast('Signed out', 'info');
+    }
+
+    // ---------- SETTINGS & SUPABASE CONNECTION MODAL ----------
+    function openSettingsModal() {
+      const rtBadge = state.realtimeStatus === 'subscribed'
+        ? '<span class="text-herb font-bold">● Active</span>'
+        : state.realtimeStatus === 'connecting'
+          ? '<span class="text-coastal font-bold">● Connecting</span>'
+          : '<span class="text-slate-400 font-semibold">○ Off</span>';
+
+      const stBadge = state.storageStatus === 'ready'
+        ? '<span class="text-herb font-bold">● Ready</span>'
+        : state.storageStatus === 'missing_bucket'
+          ? '<span class="text-blush-dark font-bold">! Needs bucket</span>'
+          : '<span class="text-slate-400 font-semibold">○ Check SQL</span>';
+
+      const authBadge = state.user
+        ? `<span class="text-herb font-bold truncate max-w-[140px]">${escapeHtml(state.user.email)}</span>`
+        : '<span class="text-slate-500 font-semibold">Guest</span>';
+
+      showModal(`
+        <div class="px-5 pt-4 pb-3 bg-white border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-ink">Kitchen Connection & AI</h2>
+            <p class="text-xs text-slate-500">Project: tanuved's Project (${DEFAULT_PROJECT_REF})</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <form onsubmit="handleSettingsSave(event)" class="overflow-y-auto p-5 space-y-5">
+          <!-- Live Feature Diagnostics Grid -->
+          ${state.mode === 'supabase' ? `
+            <div class="bg-white rounded-2xl p-3.5 border border-[#BED5C7] space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-herb flex items-center gap-1.5">
+                  <i data-lucide="activity" class="w-3.5 h-3.5"></i> Live Supabase Features
+                </span>
+                <span class="text-[10px] text-slate-400">Checked ${escapeHtml(state.connectionInfo.checkedAt || 'now')}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-[11px]">
+                <div class="bg-cream rounded-xl px-2.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-500">Database</span>
+                  <span class="text-herb font-bold">● ${state.connectionInfo.pantryCount}p · ${state.connectionInfo.recipesCount}r</span>
+                </div>
+                <div class="bg-cream rounded-xl px-2.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-500">Realtime</span>
+                  ${rtBadge}
+                </div>
+                <div onclick="openAuthModal()" class="cursor-pointer bg-cream rounded-xl px-2.5 py-2 flex items-center justify-between hover:bg-sand transition">
+                  <span class="text-slate-500">Auth</span>
+                  ${authBadge}
+                </div>
+                <div class="bg-cream rounded-xl px-2.5 py-2 flex items-center justify-between">
+                  <span class="text-slate-500">Storage</span>
+                  ${stBadge}
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Supabase Section -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-herb"></i> 1. Hosted Supabase Project
+              </h3>
+              <span class="text-[11px] font-bold ${state.mode === 'supabase' ? 'text-herb' : 'text-coastal'}">
+                ${state.mode === 'supabase' ? '● Connected' : '○ Demo Mode'}
+              </span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Project URL</label>
+              <input id="cfg-sb-url" type="url" value="${escapeHtml(state.config.supabaseUrl)}" placeholder="https://your-project.supabase.co" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:border-terracotta" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">Publishable Key</label>
+              <input id="cfg-sb-key" type="text" value="${escapeHtml(state.config.supabaseKey)}" placeholder="sb_publishable_..." class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:border-terracotta" />
+            </div>
+          </div>
+
+          <!-- Complete All-in-One SQL for Tables, Realtime & Storage -->
+          <details ${state.connectionInfo.missingTables ? 'open' : ''} class="bg-white border border-slate-200 rounded-2xl p-3.5">
+            <summary class="cursor-pointer text-xs font-bold text-ink flex items-center justify-between list-none">
+              <span class="flex items-center gap-1.5"><i data-lucide="terminal" class="w-3.5 h-3.5 text-terracotta"></i> All-in-One Setup SQL (Tables, Realtime & Storage)</span>
+              <span class="text-[10px] text-slate-400">Tap to toggle</span>
+            </summary>
+            <div class="mt-2.5 space-y-2">
+              <p class="text-[11px] text-slate-500 leading-relaxed">
+                Paste this into your Supabase <strong>SQL Editor</strong> once to create all kitchen tables, enable Realtime sync, create the <code>kitchen-photos</code> Storage bucket, and reload the schema cache:
+              </p>
+              <pre class="bg-ink text-slate-100 text-[10px] p-3 rounded-xl overflow-x-auto max-h-48 leading-relaxed">${escapeHtml(SUPABASE_SETUP_SQL)}</pre>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="copyTextToClipboard(SUPABASE_SETUP_SQL, 'All-in-One SQL copied! Paste & Run in Supabase SQL Editor.')" class="py-2 rounded-xl bg-sand hover:bg-slate-200 text-ink text-xs font-bold transition">
+                  Copy Setup SQL
+                </button>
+                <a href="https://supabase.com/dashboard/project/${DEFAULT_PROJECT_REF}/sql/new" target="_blank" rel="noopener" class="py-2 rounded-xl bg-ink text-white text-xs font-bold text-center transition">
+                  Open SQL Editor ↗
+                </a>
+              </div>
+            </div>
+          </details>
+
+          <hr class="border-slate-200" />
+
+          <!-- Gemini API Section -->
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-coastal"></i> 2. AI Receipt & Recipe Scanner (Optional)
+            </h3>
+            <p class="text-[11px] text-slate-500 leading-relaxed">
+              Want live receipt photo scanning and Magic Paste? Grab a free Gemini API key at <strong>aistudio.google.com</strong> and paste it below. Saved only on this device.
+            </p>
+            <input id="cfg-gemini-key" type="password" value="${escapeHtml(state.config.geminiKey)}" placeholder="AIzaSy..." class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:border-terracotta" />
+          </div>
+
+          <div id="cfg-error-box" class="hidden bg-[#FAF0F2] border border-[#E8C5CD] text-blush-dark text-xs rounded-xl p-3 leading-relaxed"></div>
+
+          <div class="space-y-2 pt-1">
+            <button id="cfg-save-btn" type="submit" class="w-full py-3.5 rounded-xl bg-terracotta text-white text-sm font-bold shadow-md active:scale-95 transition">
+              Save & Connect
+            </button>
+
+            ${state.mode === 'supabase' ? `
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="refreshSupabaseNow()" class="py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                  Sync Now
+                </button>
+                <button type="button" onclick="disconnectSupabase()" class="py-2.5 rounded-xl bg-slate-200/70 text-xs font-bold text-slate-600">
+                  Switch to Demo
+                </button>
+              </div>
+            ` : `
+              <button type="button" onclick="resetDemoData()" class="w-full py-2.5 rounded-xl bg-slate-200/70 text-xs font-bold text-slate-600">
+                Reset Demo Sample Data
+              </button>
+            `}
+          </div>
+        </form>
+      `);
+    }
+
+    async function handleSettingsSave(e) {
+      e.preventDefault();
+      const url = document.getElementById('cfg-sb-url').value.trim();
+      const key = document.getElementById('cfg-sb-key').value.trim();
+      const geminiKey = document.getElementById('cfg-gemini-key').value.trim();
+      const errBox = document.getElementById('cfg-error-box');
+      const btn = document.getElementById('cfg-save-btn');
+
+      errBox.classList.add('hidden');
+      state.config.geminiKey = geminiKey;
+      saveConfig();
+
+      if (url && key) {
+        btn.disabled = true;
+        btn.textContent = 'Connecting to Supabase...';
+        try {
+          await connectToSupabase(url, key, false);
+          closeModal();
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.classList.remove('hidden');
+          btn.disabled = false;
+          btn.textContent = 'Save & Connect';
+        }
+      } else {
+        closeModal();
+        showToast('Settings saved!', 'success');
+      }
+    }
+
+    async function refreshSupabaseNow() {
+      try {
+        await resolveActiveHouseholdReadOnly();
+        await fetchAllSupabaseData();
+        await checkStorageBucketStatus();
+        render();
+        closeModal();
+        showToast('Synced with Supabase!', 'success');
+      } catch (err) {
+        showToast('Sync error: ' + err.message, 'error');
+      }
+    }
+
+    async function retrySupabaseConnection() {
+      showToast('Checking tanuved\'s Project...', 'info');
+      try {
+        await connectToSupabase(state.config.supabaseUrl, state.config.supabaseKey, false);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function disconnectSupabase() {
+      teardownSupabaseListeners();
+      sbClient = null;
+      state.user = null;
+      state.mode = 'demo';
+      state.householdId = 'demo-household';
+      state.config.preferDemo = true;
+      saveConfig();
+      loadDemoData();
+      closeModal();
+      render();
+      showToast('Switched to Demo Mode', 'info');
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem(STORAGE_KEY_DEMO);
+      loadDemoData();
+      closeModal();
+      render();
+      showToast('Demo kitchen reset!', 'info');
+    }
+
+    // =========================================================
+    // 11. TOAST NOTIFICATIONS
+    // =========================================================
+    function showToast(message, type = 'info', action = null) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-blush-dark' : type === 'success' ? 'bg-herb' : 'bg-ink';
+
+      el.className = `pointer-events-auto ${bg} text-white px-4 py-2.5 rounded-2xl shadow-lg text-xs font-semibold flex items-center justify-between gap-3 max-w-sm w-full animate-slide-up`;
+      el.innerHTML = `<span class="leading-snug">${escapeHtml(message)}</span>`;
+
+      if (action) {
+        const btn = document.createElement('button');
+        btn.className = 'shrink-0 px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold';
+        btn.textContent = action.label;
+        btn.onclick = () => {
+          action.onClick();
+          el.remove();
+        };
+        el.appendChild(btn);
+      }
+
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 250);
+      }, action ? 4500 : 2800);
+    }
+
+    // =========================================================
+    // 12. BOOTSTRAP APP
+    // =========================================================
+    async function init() {
+      loadSavedConfig();
+      loadDemoData();
+      render();
+
+      if (!state.config.preferDemo && state.config.supabaseUrl && state.config.supabaseKey) {
+        try {
+          await connectToSupabase(state.config.supabaseUrl, state.config.supabaseKey, true);
+        } catch (err) {
+          console.warn('Auto-connect notice:', err.message);
+          showToast(err.message, 'error');
+        }
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
